@@ -278,6 +278,11 @@ The rotation command re-encrypts every field value with the new key, once `SECUR
 > `DecryptionException`. Run the rotation in a maintenance window, or keep the application from
 > reading the affected models until it completes.
 
+Writes during a rotation are safe. Each value is written back only if the row still holds the
+payload the command read, so a value the application saves while its chunk is in flight is kept
+as the application wrote it, never replaced by the old value re-encrypted. The command reports how
+many values it left that way; re-run it if any of them may have been written with the old key.
+
 ### Rotation workflow
 
 1. Generate a new key: `php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"`

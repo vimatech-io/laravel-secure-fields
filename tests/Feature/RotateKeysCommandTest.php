@@ -158,3 +158,25 @@ test('--continue-on-error carries on past a payload whose structure is malformed
     expect(TestUser::find($users[0]->id)->email)->toBe('r1@example.com')
         ->and(TestUser::find($users[2]->id)->email)->toBe('r3@example.com');
 });
+
+test('a value the application rewrites while its chunk is in flight is not overwritten', function () {
+    $user = TestUser::create(['email' => 'before@example.com']);
+
+    swapEncryptionKey($this->newKey);
+
+    $written = false;
+    DB::listen(function ($query) use (&$written, $user) {
+        if (! $written && str_starts_with(strtolower($query->sql), 'select') && str_contains(strtolower($query->sql), 'limit')) {
+            $written = true;
+            DB::table('test_users')->where('id', $user->id)->update([
+                'email' => app(Encryptor::class)->encrypt('after@example.com'),
+            ]);
+        }
+    });
+
+    rotateTestUsers()
+        ->expectsOutputToContain('Changed by the application during the run, left as written: 1')
+        ->assertExitCode(0);
+
+    expect(TestUser::find($user->id)->email)->toBe('after@example.com');
+});

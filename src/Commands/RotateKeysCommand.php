@@ -100,12 +100,13 @@ class RotateKeysCommand extends Command
         $primaryKey = $instance->getKeyName();
         $rotated = 0;
         $skipped = 0;
+        $changed = 0;
         $failed = 0;
         $aborted = false;
 
         $instance->newModelQuery()
             ->select(array_merge([$primaryKey], $fields))
-            ->chunkById($chunkSize, function ($records) use ($connection, $encryptor, $fields, $oldKey, $dryRun, $continueOnError, $progressBar, $table, $primaryKey, &$rotated, &$skipped, &$failed, &$aborted) {
+            ->chunkById($chunkSize, function ($records) use ($connection, $encryptor, $fields, $oldKey, $dryRun, $continueOnError, $progressBar, $table, $primaryKey, &$rotated, &$skipped, &$changed, &$failed, &$aborted) {
                 $chunkUpdates = [];
                 $chunkSkipped = 0;
 
@@ -137,7 +138,10 @@ class RotateKeysCommand extends Command
                     } else {
                         /** @var int|string $key */
                         $key = $record->getKey();
-                        $chunkUpdates[$key] = $updates;
+                        $chunkUpdates[$key] = [
+                            'values' => $updates,
+                            'read' => array_intersect_key($record->getAttributes(), $updates),
+                        ];
                     }
 
                     $progressBar->advance();
@@ -147,15 +151,25 @@ class RotateKeysCommand extends Command
                     return false;
                 }
 
+                $chunkChanged = 0;
+
                 if ($chunkUpdates !== [] && ! $dryRun) {
-                    $connection->transaction(function () use ($connection, $chunkUpdates, $table, $primaryKey) {
-                        foreach ($chunkUpdates as $key => $updates) {
-                            $connection->table($table)->where($primaryKey, $key)->update($updates);
+                    $connection->transaction(function () use ($connection, $chunkUpdates, $table, $primaryKey, &$chunkChanged) {
+                        foreach ($chunkUpdates as $key => $update) {
+                            $written = $connection->table($table)
+                                ->where($primaryKey, $key)
+                                ->where($update['read'])
+                                ->update($update['values']);
+
+                            if ($written === 0) {
+                                $chunkChanged++;
+                            }
                         }
                     });
                 }
 
-                $rotated += count($chunkUpdates);
+                $rotated += count($chunkUpdates) - $chunkChanged;
+                $changed += $chunkChanged;
                 $skipped += $chunkSkipped;
 
                 return true;
@@ -173,6 +187,10 @@ class RotateKeysCommand extends Command
 
         $this->info("Rotated: {$rotated}");
         $this->info("Already using the current key: {$skipped}");
+
+        if ($changed > 0) {
+            $this->warn("Changed by the application during the run, left as written: {$changed}. Re-run the command to rotate any of them still on the old key.");
+        }
 
         if ($failed > 0) {
             $this->warn("Unreadable: {$failed}. The application log names the affected keys.");
