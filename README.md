@@ -379,7 +379,8 @@ Within a single request or queue job, the same `(model, id, field)` combination 
 With `SECURE_FIELDS_AUDIT_DRIVER=database`, audit rows are **buffered in memory and written in batched INSERTs** of 50 rows, not one INSERT per access. A request that reads fewer than 1,000 encrypted values writes nothing until it terminates, which keeps the hot path free of synchronous database writes.
 
 The buffer is written when the application terminates, after each queue job (processed, failed,
-or failed and released for a retry), and as soon as it holds 1,000 rows. A write that falls inside
+or failed and released for a retry) run by a worker; a `sync` job belongs to the request that
+dispatched it, and as soon as it holds 1,000 rows. A write that falls inside
 an open database transaction on the audit table's connection is postponed until a write happens
 outside one, at the latest when the application terminates, so an application transaction that
 rolls back does not take the audit rows with it. Within one request or job the deduplication keys

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Psr\Log\LoggerInterface;
 use VimaTech\SecureFields\Contracts\AuditLogger;
+use VimaTech\SecureFields\Tests\Fixtures\NoopJob;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
 
 beforeEach(function () {
@@ -164,6 +165,20 @@ test('the write at the buffer limit does not reset deduplication', function () {
     app()->terminate();
 
     expect(DB::table('secure_field_audit_logs')->count())->toBe(1000);
+});
+
+test('a job run synchronously inside a request does not reset its deduplication', function () {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+    config()->set('queue.default', 'sync');
+
+    $user = TestUser::create(['email' => 'sync@example.com']);
+
+    TestUser::find($user->id)->email;
+    NoopJob::dispatch();
+    TestUser::find($user->id)->email;
+    app()->terminate();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1);
 });
 
 test('a long-running process does not hold every audit row until it ends', function () {

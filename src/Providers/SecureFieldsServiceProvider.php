@@ -7,6 +7,7 @@ namespace VimaTech\SecureFields\Providers;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\ServiceProvider;
 use VimaTech\SecureFields\Commands\RotateKeysCommand;
 use VimaTech\SecureFields\Contracts\AuditLogger;
@@ -57,10 +58,15 @@ class SecureFieldsServiceProvider extends ServiceProvider
         $this->app->terminating(fn () => $this->databaseAuditLogger()?->flush());
 
         // A queue worker never terminates between jobs. JobExceptionOccurred also
-        // covers an attempt that will be retried, which fires no JobFailed.
+        // covers an attempt that will be retried, which fires no JobFailed. A
+        // sync job runs inside the request, which keeps its own boundary.
         $this->app->make('events')->listen(
             [JobProcessed::class, JobExceptionOccurred::class, JobFailed::class],
-            fn () => $this->databaseAuditLogger()?->flushOutsideTransaction()
+            function (JobProcessed|JobExceptionOccurred|JobFailed $event) {
+                if (! $event->job instanceof SyncJob) {
+                    $this->databaseAuditLogger()?->flushOutsideTransaction();
+                }
+            }
         );
 
         if ($this->app->runningInConsole()) {
