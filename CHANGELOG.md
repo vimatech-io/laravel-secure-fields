@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `composer.json`: the package `homepage` now points to `https://vimatech.io/open-source/`, and the author entry carries a `homepage` (`https://adelzemzemi.com/`). Packagist metadata only, no code change.
+- The README and the `composer.json` description no longer call key rotation zero-downtime. The package reads with a single key and stores no key identifier, so between switching `SECURE_FIELDS_KEY` and the end of `secure-fields:rotate`, reading a value not yet rotated throws `DecryptionException`. The README now says so and recommends a maintenance window.
+- The README no longer says searchable fields use constant-time comparison: `SecureFields::verifyHash()` does, `secureWhere()` is an ordinary SQL equality on the hash column.
+- The README and `SECURITY.md` now state that the ciphertext is not bound to its row or column, so GCM's integrity covers an altered value but not one moved elsewhere under the same key. `SECURITY.md` also no longer says the keys are derived from `APP_KEY` whenever they are unset: since 2.0.0 that happens only with `derive_keys_from_app_key` enabled.
 
 ### Fixed
 

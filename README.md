@@ -20,7 +20,7 @@ Most Laravel apps storing sensitive data eventually need to answer:
 
 - How do I encrypt PII fields at rest?
 - How do I search encrypted data without decrypting everything?
-- How do I rotate keys without downtime?
+- How do I rotate keys, and resume safely when a rotation is interrupted?
 - How do I prevent accidental plaintext leaks in API responses?
 
 Laravel Secure Fields provides a focused encryption layer for that.
@@ -270,7 +270,13 @@ with a `SecureFieldsException`: cast a single value to `SecureField` instead.
 
 ## Key Rotation
 
-Rotate encryption keys without downtime. The rotation command re-encrypts all field values with the new key while the `SECURE_FIELDS_KEY` in your `.env` already points to the new key.
+The rotation command re-encrypts every field value with the new key, once `SECURE_FIELDS_KEY` already points to it. It reads the table on the model's own connection and ignores global scopes, so soft-deleted rows and rows of every tenant are rotated too.
+
+> **Rotation is not zero-downtime.** The package reads with a single key and stores no key
+> identifier in the payload. From the moment `SECURE_FIELDS_KEY` points to the new key until the
+> command has finished, reading a value that has not been rotated yet throws a
+> `DecryptionException`. Run the rotation in a maintenance window, or keep the application from
+> reading the affected models until it completes.
 
 ### Rotation workflow
 
@@ -524,6 +530,7 @@ $user->toMaskedArray(); // ['id' => 1, 'email' => '************.com', ...]
 ### Encryption
 
 - Uses **AES-256-GCM**: authenticated encryption providing confidentiality and integrity
+- The ciphertext is **not bound to its row or column** (no associated data): a payload copied from one row or field to another under the same key decrypts without error. Integrity covers a value being altered, not a value being moved
 - Every encryption generates a **unique random 12-byte IV**: no IV reuse
 - **16-byte authentication tags** protect against tampering
 - Deriving keys from `APP_KEY` via **HKDF** is available but off by default, and must be opted into
@@ -539,7 +546,7 @@ $user->toMaskedArray(); // ['id' => 1, 'email' => '************.com', ...]
 - Uses **HMAC-SHA256** with a separate key for blind indexes
 - Hash indexes enable **exact-match only**: no partial search, no LIKE queries
 - The hash is **deterministic** but **one-way**: cannot be reversed to plaintext
-- Uses **constant-time comparison** to prevent timing attacks
+- `SecureFields::verifyHash()` compares in constant time; `secureWhere()` is an ordinary SQL equality on the hash column
 - Search values are **normalized** (lowercased, trimmed) before hashing: ensure data is stored with the same normalization
 
 ### Best Practices
