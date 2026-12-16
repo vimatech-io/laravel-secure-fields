@@ -409,8 +409,10 @@ carry state from one request into the next.
 
 So this package resets its own per-request state instead of depending on the runner: the
 deduplication cache and the pending batch are cleared when the application terminates and when a
-queue job ends. Neither crosses a request or job boundary under Octane, a queue worker or a bare
-worker loop, and the test suite exercises each by simulating consecutive requests and jobs.
+queue job ends. The flush acts on the logger of the container serving the request, which under
+Octane is the request's clone of the application, not the application booted once. Neither
+crosses a request or job boundary under Octane, a queue worker or a bare worker loop, and the
+test suite exercises each, including a request served from a cloned application.
 
 Nothing else on the logger is request-bound: the IP address and user agent are read at the moment
 an event is recorded, never cached on the instance.

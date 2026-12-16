@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace VimaTech\SecureFields\Providers;
 
+use Illuminate\Container\Container;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
@@ -84,9 +85,13 @@ class SecureFieldsServiceProvider extends ServiceProvider
         }
     }
 
+    /**
+     * Resolved from the current container, not $this->app: under Octane each
+     * request runs in a clone, and its logger is not the base application's.
+     */
     private function databaseAuditLogger(): ?DatabaseAuditLogger
     {
-        $logger = $this->app->make(AuditLogger::class);
+        $logger = Container::getInstance()->make(AuditLogger::class);
 
         return $logger instanceof DatabaseAuditLogger ? $logger : null;
     }
