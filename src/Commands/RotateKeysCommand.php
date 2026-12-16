@@ -80,7 +80,7 @@ class RotateKeysCommand extends Command
             $this->info('[DRY RUN] No changes will be persisted.');
         }
 
-        $totalRecords = (int) $modelClass::count();
+        $totalRecords = $instance->newModelQuery()->count();
         $this->info("Rotating keys for {$totalRecords} records in [{$modelClass}]");
         $this->info('Fields: '.implode(', ', $fields));
         $this->info('Values already readable with the current key are left untouched, so an interrupted run resumes by re-running this command.');
@@ -103,7 +103,7 @@ class RotateKeysCommand extends Command
         $failed = 0;
         $aborted = false;
 
-        $modelClass::query()
+        $instance->newModelQuery()
             ->select(array_merge([$primaryKey], $fields))
             ->chunkById($chunkSize, function ($records) use ($encryptor, $fields, $oldKey, $dryRun, $continueOnError, $progressBar, $table, $primaryKey, &$rotated, &$skipped, &$failed, &$aborted) {
                 $chunkUpdates = [];

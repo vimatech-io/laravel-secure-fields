@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `composer.json`: the package `homepage` now points to `https://vimatech.io/open-source/`, and the author entry carries a `homepage` (`https://adelzemzemi.com/`). Packagist metadata only, no code change.
 
+### Fixed
+
+- `secure-fields:rotate` skipped every row hidden by a global scope: soft-deleted rows, and rows outside the current tenant on a tenant-scoped model. Those values stayed encrypted with the old key and became unreadable the day that key was retired, with the command reporting success. It now counts and rotates every row of the table. If you rotated a model with a global scope on an earlier version and still hold the old key, run the command again: values already readable with the current key are left untouched.
+
 ## [2.0.1] - 2026-10-05
 
 ### Changed

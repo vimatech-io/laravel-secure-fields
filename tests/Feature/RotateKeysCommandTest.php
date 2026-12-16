@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use VimaTech\SecureFields\Contracts\Encryptor;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
+use VimaTech\SecureFields\Tests\Fixtures\SoftDeletingTestUser;
+use VimaTech\SecureFields\Tests\Fixtures\TenantScopedTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
 
 function swapEncryptionKey(string $key): void
@@ -88,4 +90,25 @@ test('--continue-on-error rotates what it can and still reports failure', functi
 
     expect(DB::table('test_users')->where('id', $user->id)->value('email'))->not->toBe($before)
         ->and(TestUser::find($user->id)->email)->toBe('good@example.com');
+});
+
+test('rotation reaches soft-deleted rows', function () {
+    $user = SoftDeletingTestUser::create(['email' => 'trashed@example.com']);
+    $user->delete();
+
+    swapEncryptionKey($this->newKey);
+
+    rotateTestUsers(['model' => SoftDeletingTestUser::class])->assertExitCode(0);
+
+    expect(SoftDeletingTestUser::withTrashed()->find($user->id)->email)->toBe('trashed@example.com');
+});
+
+test('rotation reaches rows a global scope hides', function () {
+    $user = TenantScopedTestUser::create(['email' => 'other-tenant@example.com']);
+
+    swapEncryptionKey($this->newKey);
+
+    rotateTestUsers(['model' => TenantScopedTestUser::class])->assertExitCode(0);
+
+    expect(TenantScopedTestUser::withoutGlobalScopes()->find($user->id)->email)->toBe('other-tenant@example.com');
 });

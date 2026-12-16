@@ -20,6 +20,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->text('metadata')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
     }
 
