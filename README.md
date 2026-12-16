@@ -365,11 +365,12 @@ Within a single request, the same `(model, id, field)` combination is logged **a
 
 ### Database driver
 
-With `SECURE_FIELDS_AUDIT_DRIVER=database`, audit rows are **batched and written in a single INSERT** at the end of the request, not one INSERT per access. This keeps the hot path free of synchronous database writes.
+With `SECURE_FIELDS_AUDIT_DRIVER=database`, audit rows are **buffered in memory and written in batched INSERTs** of 50 rows, not one INSERT per access. A request that reads fewer than 1,000 encrypted values writes nothing until it terminates, which keeps the hot path free of synchronous database writes.
 
-Rows are held in memory for the duration of the request and written when it terminates. If
-that write fails, the failure is reported as an `error` on the configured audit channel: it
-is never swallowed. A process killed mid-request still loses its buffered rows, so treat the
+The buffer is written when the application terminates, or as soon as it holds 1,000 rows, so a
+long-running command or queue job does not accumulate an unbounded batch. If a write fails, the
+failure and the number of rows lost are reported as an `error` on the configured audit channel:
+it is never swallowed. A process killed mid-request still loses its buffered rows, so treat the
 trail as an access record rather than a transactional one.
 
 The audit table must be published and migrated before enabling the database driver:

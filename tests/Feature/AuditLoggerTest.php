@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Psr\Log\LoggerInterface;
+use VimaTech\SecureFields\Contracts\AuditLogger;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
 
 beforeEach(function () {
@@ -46,4 +47,34 @@ test('audit rows reach the table when it exists', function () {
     expect($row)->not->toBeNull()
         ->and($row->field)->toBe('email')
         ->and($row->action)->toBe('decrypt');
+});
+
+function recordDecryptions(int $count): void
+{
+    $logger = app(AuditLogger::class);
+
+    for ($id = 1; $id <= $count; $id++) {
+        $logger->logDecryption((new TestUser)->forceFill(['id' => $id]), 'email');
+    }
+}
+
+test('a batch larger than one insert can bind is written in full', function () {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+    recordDecryptions(3500);
+    app()->terminate();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(3500);
+});
+
+test('a long-running process does not hold every audit row until it ends', function () {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+    recordDecryptions(1000);
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1000);
+
+    app()->terminate();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1000);
 });

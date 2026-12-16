@@ -12,6 +12,11 @@ use VimaTech\SecureFields\Models\SecureFieldAuditLog;
 
 class DatabaseAuditLogger implements AuditLogger
 {
+    // Ten bindings per row: 50 rows stay under SQLite's 999 and SQL Server's 2100 placeholders.
+    private const ROWS_PER_INSERT = 50;
+
+    private const MAX_PENDING_ROWS = 1000;
+
     private bool $enabled;
 
     private string $driver;
@@ -28,7 +33,8 @@ class DatabaseAuditLogger implements AuditLogger
     private array $logged = [];
 
     /**
-     * Pending database audit rows, written in one insert when the request ends.
+     * Pending database audit rows, written when the request ends or when
+     * MAX_PENDING_ROWS is reached, whichever comes first.
      *
      * @var array<int, array<string, mixed>>
      */
@@ -78,6 +84,10 @@ class DatabaseAuditLogger implements AuditLogger
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
+
+            if (count($this->pending) >= self::MAX_PENDING_ROWS) {
+                $this->writePending();
+            }
         } else {
             Log::channel($this->channel)->info('Secure field accessed', [
                 'model' => get_class($model),
@@ -122,19 +132,30 @@ class DatabaseAuditLogger implements AuditLogger
      */
     public function flush(): void
     {
-        $rows = $this->pending;
-
-        $this->pending = [];
         $this->logged = [];
 
-        if ($rows === []) {
-            return;
+        $this->writePending();
+    }
+
+    private function writePending(): void
+    {
+        $rows = $this->pending;
+        $this->pending = [];
+
+        $lost = 0;
+        $failure = null;
+
+        foreach (array_chunk($rows, self::ROWS_PER_INSERT) as $chunk) {
+            try {
+                SecureFieldAuditLog::insert($chunk);
+            } catch (\Throwable $e) {
+                $lost += count($chunk);
+                $failure = $e;
+            }
         }
 
-        try {
-            SecureFieldAuditLog::insert($rows);
-        } catch (\Throwable $e) {
-            $this->reportFlushFailure($e, count($rows));
+        if ($failure !== null) {
+            $this->reportFlushFailure($failure, $lost);
         }
     }
 
