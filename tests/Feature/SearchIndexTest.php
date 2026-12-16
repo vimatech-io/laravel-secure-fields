@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
 use VimaTech\SecureFields\Tests\Fixtures\StandaloneSearchableTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
+use VimaTech\SecureFields\Tests\Fixtures\UncastSearchableTestUser;
 
 beforeEach(function () {
     $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
@@ -83,4 +85,16 @@ test('a model saved quietly does not carry plaintext when serialized', function 
     $user->saveQuietly();
 
     expect(serialize($user))->not->toContain('123-45-6789');
+});
+
+test('a searchable field without a secure cast is refused on write', function () {
+    $user = new UncastSearchableTestUser;
+
+    expect(fn () => $user->phone = '+1234567890')
+        ->toThrow(SecureFieldsException::class, 'phone');
+});
+
+test('a searchable field without a secure cast is refused on search', function () {
+    expect(fn () => UncastSearchableTestUser::secureWhere('phone', '+1234567890')->get())
+        ->toThrow(SecureFieldsException::class, 'phone');
 });

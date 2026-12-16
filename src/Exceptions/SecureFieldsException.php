@@ -27,4 +27,12 @@ class SecureFieldsException extends RuntimeException
             .'set secure-fields.derive_keys_from_app_key to true instead: any other key stops secureWhere() from matching.'
         );
     }
+
+    public static function searchableFieldNotEncrypted(string $model, string $field): self
+    {
+        return new self(
+            "[{$model}::{$field}] is listed in \$secureSearchable but is not cast to SecureField or SecureJson, "
+            .'so it would be stored in clear and never indexed. Add the cast, or remove the field from $secureSearchable.'
+        );
+    }
 }
