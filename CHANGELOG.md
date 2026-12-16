@@ -44,6 +44,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The audit buffer grew without bound until the application terminated, so a long-running command held every decryption event in memory. It is now written as soon as it reaches 1,000 rows. That write never happens inside an open transaction on the audit table's connection: it waits until a write happens outside one, at the latest at termination, so an application transaction that rolls back cannot take the audit rows with it. Deduplication is not reset by these writes, so a value read twice in one request is still logged once; its keys (one per distinct model, id and field) stay in memory until the request or job ends.
 - The audit logger relied on the end of the request, which a queue worker never reaches between jobs: only the destruction of the scoped logger, when the worker drops scoped instances before the next job, wrote the rows and reset the deduplication. The buffer is now written, and the deduplication reset, when a job is processed, fails, or throws before a retry (`JobProcessed`, `JobFailed`, `JobExceptionOccurred`). A job run by the `sync` driver (or a driver built on it, such as `deferred`) is part of the request that dispatched it and does not end the unit: deduplication still spans the whole request. Any other job that ends inside an open transaction keeps its rows buffered until that transaction is over.
 
+### Upgrading from 2.0
+
+Each change below can raise an exception or change an output where 2.0.x did not. Check the ones
+that apply to your models before upgrading.
+
+- **A searchable field without a secure cast throws.** Assigning, or calling `secureWhere()` on, a
+  field listed in `$secureSearchable` that is not cast to `SecureField` or `SecureJson` raises a
+  `SecureFieldsException`. Add the cast or remove the field from `$secureSearchable`.
+- **A set mutator on an encrypted field throws.** `Attribute::make(set: ...)` or a
+  `set...Attribute()` method on a `SecureField` or `SecureJson` field made Eloquent store the value
+  in clear; assigning it now raises a `SecureFieldsException`. Move the transformation before the
+  assignment.
+- **`SecureJson` refuses scalars on write.** A string, a number or a boolean raises a
+  `SecureFieldsException`, including a JSON string such as `'{"a":1}'`: pass the decoded array. A
+  scalar already stored raises a `SecureFieldsException` on read instead of a `TypeError`.
+- **`SecureField` refuses values without a string form.** An array, or an object without
+  `__toString()`, raises a `SecureFieldsException` instead of an `ErrorException` or an `Error`.
+- **The hash key is needed when a searchable field is assigned**, not when the model is saved.
+  Without `SECURE_FIELDS_HASH_KEY` the assignment throws and leaves the field unchanged.
+- **Typed configuration.** `masking.visible_end` must be an integer, and `masking.character`,
+  `audit.driver` and `audit.log_channel` strings; another type raises an `InvalidArgumentException`.
+- **`toMaskedArray()` leaves out `SecureJson` fields.** Their keys are absent from the array, as
+  they are from `toArray()`; they used to be returned decrypted.
+- **`HasSecureFields` no longer fills `$secureFieldValues`.** A subclass or observer reading it
+  gets an empty array. On a model using `HasSecureFields` (alone or together with
+  `HasSearchableFields`) the blind index is written when a searchable field is assigned, and the
+  saving event no longer writes it, whatever `$secureFieldValues` holds. A model using
+  `HasSearchableFields` alone still indexes from `$secureFieldValues` on saving.
+- **Records saved quietly on 2.0.x may carry a stale index.** `saveQuietly()`, `createQuietly()`
+  and saves inside `withoutEvents()` did not update it. Re-assign and save their searchable fields
+  to rebuild it.
+- **`secure-fields:rotate` covers more rows and skips changed ones.** It now counts and rotates
+  rows hidden by global scopes (soft-deleted, other tenants), so the announced total can be
+  higher. A record the application changes while its chunk is in flight is left as written and
+  reported on a `Records changed by the application during the run` line, with exit code 0;
+  re-run the command if any of them may still use the old key.
+- **The database audit driver writes earlier.** Rows are written after each queue job run by a
+  worker and as soon as 1,000 are buffered, not only when the request ends; a write that would fall
+  inside an open transaction waits until it can happen outside one.
+- **Laravel 11 is no longer supported.** See *Removed*.
+
 ## [2.0.1] - 2026-10-05
 
 ### Changed
