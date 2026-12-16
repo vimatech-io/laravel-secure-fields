@@ -52,4 +52,13 @@ class SecureFieldsException extends RuntimeException
             .'and store it again as an array.'
         );
     }
+
+    public static function secureFieldHasSetMutator(string $model, string $field): self
+    {
+        return new self(
+            "[{$model}::{$field}] is cast to SecureField or SecureJson and also has a set mutator. "
+            .'Eloquent applies the mutator instead of the cast, so the value would be stored in clear. '
+            .'Transform the value before assigning it, or remove the mutator.'
+        );
+    }
 }

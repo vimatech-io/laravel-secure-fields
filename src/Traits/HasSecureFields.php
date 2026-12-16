@@ -34,6 +34,11 @@ trait HasSecureFields
      */
     public function setAttribute($key, $value)
     {
+        if (in_array($key, $this->getSecureFields(), true)
+            && ($this->hasSetMutator($key) || $this->hasAttributeSetMutator($key))) {
+            throw SecureFieldsException::secureFieldHasSetMutator(static::class, $key);
+        }
+
         if (! in_array($key, $this->getSecureSearchableFields(), true)) {
             return parent::setAttribute($key, $value);
         }

@@ -35,6 +35,13 @@ If you have not received an acknowledgement after 10 business days, please send 
 
 We follow coordinated disclosure. Please give us a reasonable opportunity to release a fix before any public disclosure, and we will agree the timing with you.
 
+## Known limits
+
+A value only reaches the database encrypted if it goes through the `SecureField` or
+`SecureJson` cast. A set mutator on an encrypted field replaces the cast, so the package refuses
+that combination when the field is assigned. A mutator on another attribute that writes the
+encrypted column directly, or a raw query, bypasses the cast and cannot be detected.
+
 ## Stored payload format
 
 Recorded here for forensics and manual recovery. `SecureField`, `SecureJson` and the
@@ -55,7 +62,7 @@ decrypts without error.
 The 32-byte AES key is `base64_decode(SECURE_FIELDS_KEY)`. When that variable is unset and
 `derive_keys_from_app_key` is enabled, it is derived instead as `hash_hkdf('sha256', <decoded APP_KEY>, 32, 'secure-fields-encryption')`.
 
-Blind index columns (`<field>_hash`) hold `hash_hmac('sha256', mb_strtolower(trim($value)), $hashKey)`
+Blind index columns (`<field>_hash`) hold `hash_hmac('sha256', mb_strtolower(trim($value), 'UTF-8'), $hashKey)`
 as lowercase hex. The HMAC key is `SECURE_FIELDS_HASH_KEY` used verbatim, or
 `hash_hkdf('sha256', <decoded APP_KEY>, 32, 'secure-fields-hashing')` when unset and
 `derive_keys_from_app_key` is enabled. With neither a key nor derivation, the package refuses

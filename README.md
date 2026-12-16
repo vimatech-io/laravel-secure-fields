@@ -170,6 +170,12 @@ Schema::create('users', function (Blueprint $table) {
 
 > **Important:** Use `TEXT` columns for encrypted fields: encrypted payloads are larger than plaintext (about 1.8 times, plus a fixed overhead). On MySQL a `TEXT` column holds 65,535 bytes, which caps the plaintext at about 36 KB; use `MEDIUMTEXT` or `LONGTEXT` for larger values. Add `nullable()` only when the field is genuinely optional in your domain. The cast handles `null` values correctly in both cases.
 
+> **Do not add a set mutator to an encrypted field.** Eloquent applies a set mutator
+> (`Attribute::make(set: ...)` or `setEmailAttribute()`) instead of the cast, so the value would
+> be written in clear. The package refuses the assignment with a `SecureFieldsException`. It cannot
+> see a mutator on *another* attribute that writes the encrypted column directly, so never do that
+> either: transform the value before assigning it.
+
 ### 3. Use it naturally
 
 ```php

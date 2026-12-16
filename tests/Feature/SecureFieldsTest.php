@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
+use VimaTech\SecureFields\Tests\Fixtures\MutatedSecureFieldTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
 
 beforeEach(function () {
@@ -289,4 +290,18 @@ test('a scalar stored in a JSON field by an earlier release fails with a message
 
     expect(fn () => TestUser::find($user->id)->metadata)
         ->toThrow(SecureFieldsException::class, 'metadata');
+});
+
+test('a secure field with an Attribute set mutator is refused instead of stored in clear', function () {
+    $user = new MutatedSecureFieldTestUser;
+
+    expect(fn () => $user->ssn = '123-45-6789')->toThrow(SecureFieldsException::class, 'ssn')
+        ->and($user->getAttributes())->not->toHaveKey('ssn');
+});
+
+test('a secure field with a legacy set mutator is refused instead of stored in clear', function () {
+    $user = new MutatedSecureFieldTestUser;
+
+    expect(fn () => $user->notes = 'private')->toThrow(SecureFieldsException::class, 'notes')
+        ->and($user->getAttributes())->not->toHaveKey('notes');
 });
