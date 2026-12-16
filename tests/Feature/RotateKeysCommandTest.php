@@ -180,3 +180,49 @@ test('a value the application rewrites while its chunk is in flight is not overw
 
     expect(TestUser::find($user->id)->email)->toBe('after@example.com');
 });
+
+test('the announced total counts rows a global scope hides', function () {
+    SoftDeletingTestUser::create(['email' => 'live@example.com']);
+    SoftDeletingTestUser::create(['email' => 'trashed@example.com'])->delete();
+
+    swapEncryptionKey($this->newKey);
+
+    rotateTestUsers(['model' => SoftDeletingTestUser::class])
+        ->expectsOutputToContain('Rotating keys for 2 records')
+        ->assertExitCode(0);
+});
+
+test('a chunk that fails halfway on the model connection writes none of its rows', function () {
+    if (DB::connection()->getDriverName() !== 'sqlite') {
+        $this->markTestSkipped('Rejects one update with a SQLite trigger.');
+    }
+
+    config()->set('database.connections.secondary', [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'prefix' => '',
+    ]);
+
+    Schema::connection('secondary')->create('test_users', function (Blueprint $table) {
+        $table->id();
+        $table->text('email')->nullable();
+        $table->string('email_hash', 64)->nullable();
+        $table->text('phone')->nullable();
+        $table->string('phone_hash', 64)->nullable();
+        $table->timestamps();
+    });
+
+    $first = SecondaryConnectionTestUser::create(['email' => 'first@example.com']);
+    $second = SecondaryConnectionTestUser::create(['email' => 'second@example.com']);
+    $before = DB::connection('secondary')->table('test_users')->where('id', $first->id)->value('email');
+
+    DB::connection('secondary')->statement(
+        "create trigger reject_second before update on test_users when old.id = {$second->id} begin select raise(abort, 'rejected'); end"
+    );
+
+    swapEncryptionKey($this->newKey);
+
+    expect(fn () => rotateTestUsers(['model' => SecondaryConnectionTestUser::class])->run())->toThrow(Exception::class);
+
+    expect(DB::connection('secondary')->table('test_users')->where('id', $first->id)->value('email'))->toBe($before);
+});

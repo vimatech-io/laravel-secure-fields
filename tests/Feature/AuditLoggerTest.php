@@ -156,6 +156,16 @@ test('a job that ends inside a transaction that rolls back keeps its audit rows'
     expect(DB::table('secure_field_audit_logs')->count())->toBe(1);
 });
 
+test('the write at the buffer limit does not reset deduplication', function () {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+    recordDecryptions(1000);
+    app(AuditLogger::class)->logDecryption((new TestUser)->forceFill(['id' => 1]), 'email');
+    app()->terminate();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1000);
+});
+
 test('a long-running process does not hold every audit row until it ends', function () {
     $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
 
