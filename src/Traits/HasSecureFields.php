@@ -40,12 +40,15 @@ trait HasSecureFields
 
         $this->ensureSearchableFieldIsEncrypted($key);
 
-        $result = parent::setAttribute($key, $value);
-
         /** @var class-string<SecureField|SecureJson> $cast */
         $cast = $this->getCasts()[$key];
 
-        $this->writeSearchIndex($key, $value === null ? null : $cast::plaintext($value));
+        // Hashed before assigning, so a failure leaves neither the value nor the index changed.
+        $index = $this->searchIndexFor($value === null ? null : $cast::plaintext($value));
+
+        $result = parent::setAttribute($key, $value);
+
+        $this->attributes[$this->getSearchIndexColumn($key)] = $index;
 
         return $result;
     }

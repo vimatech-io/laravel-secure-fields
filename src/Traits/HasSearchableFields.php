@@ -97,9 +97,12 @@ trait HasSearchableFields
 
     protected function writeSearchIndex(string $field, ?string $plaintext): void
     {
-        $this->attributes[$this->getSearchIndexColumn($field)] = $plaintext === null
-            ? null
-            : app(HashEngine::class)->hash($plaintext);
+        $this->attributes[$this->getSearchIndexColumn($field)] = $this->searchIndexFor($plaintext);
+    }
+
+    protected function searchIndexFor(?string $plaintext): ?string
+    {
+        return $plaintext === null ? null : app(HashEngine::class)->hash($plaintext);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use VimaTech\SecureFields\Contracts\HashEngine;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
 use VimaTech\SecureFields\Tests\Fixtures\JsonSearchableTestUser;
@@ -125,4 +126,17 @@ test('the blind index of a JSON field hashes exactly the JSON its cast encrypts'
     $user = JsonSearchableTestUser::create(['metadata' => (object) ['plan' => 'premium']]);
 
     expect(JsonSearchableTestUser::secureWhere('metadata', '{"plan":"premium"}')->value('id'))->toBe($user->id);
+});
+
+test('a searchable field whose index cannot be computed is not assigned either', function () {
+    $user = TestUser::create(['email' => 'a@example.com']);
+
+    config()->set('secure-fields.hashing.key', null);
+    app()->forgetInstance(HashEngine::class);
+
+    expect(fn () => $user->email = 'b@example.com')->toThrow(SecureFieldsException::class);
+
+    $user->saveQuietly();
+
+    expect(TestUser::find($user->id)->email)->toBe('a@example.com');
 });
