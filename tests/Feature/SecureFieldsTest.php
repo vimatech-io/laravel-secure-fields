@@ -266,3 +266,27 @@ test('masked honours the configured mask character', function () {
 
     expect(TestUser::find($user->id)->masked('phone'))->toBe('#######7890');
 });
+
+test('a JSON field refuses a scalar on write instead of storing what it cannot read back', function () {
+    $user = new TestUser;
+
+    expect(fn () => $user->metadata = 'hello')
+        ->toThrow(SecureFieldsException::class, 'metadata');
+});
+
+test('a JSON field accepts an object that serializes to a JSON object', function () {
+    $user = TestUser::create(['metadata' => collect(['plan' => 'premium'])]);
+
+    expect(TestUser::find($user->id)->metadata)->toBe(['plan' => 'premium']);
+});
+
+test('a scalar stored in a JSON field by an earlier release fails with a message, not a TypeError', function () {
+    $user = TestUser::create(['email' => 'legacy@example.com']);
+
+    DB::table('test_users')->where('id', $user->id)->update([
+        'metadata' => app(SecureFieldsManager::class)->encrypt('"hello"'),
+    ]);
+
+    expect(fn () => TestUser::find($user->id)->metadata)
+        ->toThrow(SecureFieldsException::class, 'metadata');
+});

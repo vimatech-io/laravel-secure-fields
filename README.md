@@ -265,6 +265,9 @@ $user->save();
 echo $user->metadata['api_key']; // "sk_live_..."
 ```
 
+The value must encode to a JSON object or array. A scalar (`'hello'`, `42`, `true`) is refused
+with a `SecureFieldsException`: cast a single value to `SecureField` instead.
+
 ## Key Rotation
 
 Rotate encryption keys without downtime. The rotation command re-encrypts all field values with the new key while the `SECURE_FIELDS_KEY` in your `.env` already points to the new key.

@@ -35,4 +35,21 @@ class SecureFieldsException extends RuntimeException
             .'so it would be stored in clear and never indexed. Add the cast, or remove the field from $secureSearchable.'
         );
     }
+
+    public static function jsonFieldGivenScalar(string $model, string $field, string $type): self
+    {
+        return new self(
+            "[{$model}::{$field}] is cast to SecureJson, which only stores a value that encodes to a JSON object or array, "
+            ."[{$type}] given. Wrap the value in an array, or cast the field to SecureField."
+        );
+    }
+
+    public static function jsonFieldHoldsScalar(string $model, string $field): self
+    {
+        return new self(
+            "[{$model}::{$field}] holds a JSON scalar, which SecureJson cannot return as an array. "
+            ."An earlier release accepted it on write: recover it with SecureFields::decrypt(\$model->getRawOriginal('{$field}')) "
+            .'and store it again as an array.'
+        );
+    }
 }
