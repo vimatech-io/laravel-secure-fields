@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace VimaTech\SecureFields\Traits;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use VimaTech\SecureFields\Casts\SecureField;
 use VimaTech\SecureFields\Casts\SecureJson;
@@ -17,9 +16,7 @@ use VimaTech\SecureFields\Support\SecureFieldResolver;
  */
 trait HasSecureFields
 {
-    use HasSearchableFields {
-        scopeSecureWhere as private whereBlindIndexMatches;
-    }
+    use HasSearchableFields;
 
     public function initializeHasSecureFields(): void
     {
@@ -41,7 +38,7 @@ trait HasSecureFields
             return parent::setAttribute($key, $value);
         }
 
-        $this->ensureEncrypted($key);
+        $this->ensureSearchableFieldIsEncrypted($key);
 
         $result = parent::setAttribute($key, $value);
 
@@ -51,28 +48,6 @@ trait HasSecureFields
         $this->writeSearchIndex($key, $value === null ? null : $cast::plaintext($value));
 
         return $result;
-    }
-
-    /**
-     * setAttribute() owns the index on this model: a second writer on saving
-     * could overwrite it from a stale $secureFieldValues.
-     */
-    protected function updateSearchIndexes(): void {}
-
-    public function scopeSecureWhere(Builder $query, string $field, string $value): Builder
-    {
-        if (in_array($field, $this->getSecureSearchableFields(), true)) {
-            $this->ensureEncrypted($field);
-        }
-
-        return $this->whereBlindIndexMatches($query, $field, $value);
-    }
-
-    private function ensureEncrypted(string $searchableField): void
-    {
-        if (! in_array($searchableField, $this->getSecureFields(), true)) {
-            throw SecureFieldsException::searchableFieldNotEncrypted(static::class, $searchableField);
-        }
     }
 
     public function masked(string $field, ?int $visibleEnd = null, ?string $maskChar = null): ?string

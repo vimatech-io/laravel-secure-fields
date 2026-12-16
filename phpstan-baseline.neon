@@ -13,6 +13,60 @@ parameters:
 			path: src/Services/DatabaseAuditLogger.php
 
 		-
+			message: '#^Cannot access property \$secureFieldValues on mixed\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Cannot call method updateSearchIndexes\(\) on mixed\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Cannot cast mixed to int\.$#'
+			identifier: cast.int
+			count: 1
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Cannot cast mixed to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Method VimaTech\\SecureFields\\Tests\\Fixtures\\BothTraitsTestUser\:\:scopeSecureWhere\(\) has parameter \$query with generic class Illuminate\\Database\\Eloquent\\Builder but does not specify its types\: TModel$#'
+			identifier: missingType.generics
+			count: 2
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Method VimaTech\\SecureFields\\Tests\\Fixtures\\BothTraitsTestUser\:\:scopeSecureWhere\(\) return type with generic class Illuminate\\Database\\Eloquent\\Builder does not specify its types\: TModel$#'
+			identifier: missingType.generics
+			count: 2
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Parameter \#1 \$payload of method VimaTech\\SecureFields\\Contracts\\Encryptor\:\:decrypt\(\) expects string, mixed given\.$#'
+			identifier: argument.type
+			count: 1
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Property Illuminate\\Database\\Eloquent\\Model\:\:\$hidden \(list\<string\>\) does not accept array\<string\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Property VimaTech\\SecureFields\\Tests\\Fixtures\\BothTraitsTestUser\:\:\$secureSearchable \(array\<string\>\) on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.property
+			count: 1
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
 			message: '#^Access to an undefined property VimaTech\\SecureFields\\Tests\\Fixtures\\StandaloneSearchableTestUser\:\:\$email\.$#'
 			identifier: property.notFound
 			count: 1
@@ -98,18 +152,6 @@ parameters:
 
 		-
 			message: '#^Method VimaTech\\SecureFields\\Tests\\Fixtures\\TestUser\:\:scopeSecureWhere\(\) return type with generic class Illuminate\\Database\\Eloquent\\Builder does not specify its types\: TModel$#'
-			identifier: missingType.generics
-			count: 1
-			path: tests/Fixtures/TestUser.php
-
-		-
-			message: '#^Method VimaTech\\SecureFields\\Tests\\Fixtures\\TestUser\:\:whereBlindIndexMatches\(\) has parameter \$query with generic class Illuminate\\Database\\Eloquent\\Builder but does not specify its types\: TModel$#'
-			identifier: missingType.generics
-			count: 1
-			path: tests/Fixtures/TestUser.php
-
-		-
-			message: '#^Method VimaTech\\SecureFields\\Tests\\Fixtures\\TestUser\:\:whereBlindIndexMatches\(\) return type with generic class Illuminate\\Database\\Eloquent\\Builder does not specify its types\: TModel$#'
 			identifier: missingType.generics
 			count: 1
 			path: tests/Fixtures/TestUser.php

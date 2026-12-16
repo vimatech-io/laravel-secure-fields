@@ -6,6 +6,8 @@ namespace VimaTech\SecureFields\Traits;
 
 use Illuminate\Database\Eloquent\Builder;
 use VimaTech\SecureFields\Contracts\HashEngine;
+use VimaTech\SecureFields\Exceptions\SecureFieldsException;
+use VimaTech\SecureFields\Support\SecureFieldResolver;
 
 /**
  * Adds searchable encrypted field support to Eloquent models.
@@ -44,6 +46,10 @@ trait HasSearchableFields
      */
     public function scopeSecureWhere(Builder $query, string $field, string $value): Builder
     {
+        if ($this->indexedOnAssignment() && in_array($field, $this->getSecureSearchableFields(), true)) {
+            $this->ensureSearchableFieldIsEncrypted($field);
+        }
+
         $hashEngine = app(HashEngine::class);
         $column = $this->getSearchIndexColumn($field);
 
@@ -55,6 +61,10 @@ trait HasSearchableFields
      */
     protected function updateSearchIndexes(): void
     {
+        if ($this->indexedOnAssignment()) {
+            return;
+        }
+
         $searchableFields = $this->getSecureSearchableFields();
 
         if (empty($searchableFields)) {
@@ -90,6 +100,22 @@ trait HasSearchableFields
         $this->attributes[$this->getSearchIndexColumn($field)] = $plaintext === null
             ? null
             : app(HashEngine::class)->hash($plaintext);
+    }
+
+    /**
+     * HasSecureFields writes the index in setAttribute(). A second writer on
+     * saving could overwrite it from a stale $secureFieldValues.
+     */
+    private function indexedOnAssignment(): bool
+    {
+        return in_array(HasSecureFields::class, class_uses_recursive($this), true);
+    }
+
+    private function ensureSearchableFieldIsEncrypted(string $field): void
+    {
+        if (! in_array($field, SecureFieldResolver::resolve($this), true)) {
+            throw SecureFieldsException::searchableFieldNotEncrypted(static::class, $field);
+        }
     }
 
     /**
