@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
+use VimaTech\SecureFields\Tests\Fixtures\JsonSearchableTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\PlaintextFillingTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\StandaloneSearchableTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
@@ -118,4 +119,10 @@ test('on a HasSecureFields model the saving event does not overwrite the index w
     $user->save();
 
     expect(TestUser::secureWhere('email', 'current@example.com')->value('id'))->toBe($user->id);
+});
+
+test('the blind index of a JSON field hashes exactly the JSON its cast encrypts', function () {
+    $user = JsonSearchableTestUser::create(['metadata' => (object) ['plan' => 'premium']]);
+
+    expect(JsonSearchableTestUser::secureWhere('metadata', '{"plan":"premium"}')->value('id'))->toBe($user->id);
 });

@@ -6,6 +6,8 @@ namespace VimaTech\SecureFields\Traits;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use VimaTech\SecureFields\Casts\SecureField;
+use VimaTech\SecureFields\Casts\SecureJson;
 use VimaTech\SecureFields\Contracts\Encryptor;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Support\SecureFieldResolver;
@@ -43,11 +45,10 @@ trait HasSecureFields
 
         $result = parent::setAttribute($key, $value);
 
-        $this->writeSearchIndex($key, match (true) {
-            $value === null => null,
-            is_array($value) => json_encode($value, JSON_THROW_ON_ERROR),
-            default => (string) $value,
-        });
+        /** @var class-string<SecureField|SecureJson> $cast */
+        $cast = $this->getCasts()[$key];
+
+        $this->writeSearchIndex($key, $value === null ? null : $cast::plaintext($value));
 
         return $result;
     }

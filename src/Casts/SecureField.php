@@ -38,6 +38,14 @@ class SecureField implements CastsAttributes
             return null;
         }
 
-        return app(Encryptor::class)->encrypt((string) $value);
+        return app(Encryptor::class)->encrypt(self::plaintext($value));
+    }
+
+    /**
+     * @internal The string this cast encrypts, which the blind index also hashes.
+     */
+    public static function plaintext(mixed $value): string
+    {
+        return (string) $value;
     }
 }
