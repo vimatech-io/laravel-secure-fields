@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace VimaTech\SecureFields\Providers;
 
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Support\ServiceProvider;
 use VimaTech\SecureFields\Commands\RotateKeysCommand;
 use VimaTech\SecureFields\Contracts\AuditLogger;
@@ -51,13 +54,14 @@ class SecureFieldsServiceProvider extends ServiceProvider
         // Laravel only clears terminating callbacks when the container is flushed,
         // so a per-instance registration would accumulate on every request served
         // by a worker process.
-        $this->app->terminating(function () {
-            $logger = $this->app->make(AuditLogger::class);
+        $this->app->terminating(fn () => $this->databaseAuditLogger()?->flush());
 
-            if ($logger instanceof DatabaseAuditLogger) {
-                $logger->flush();
-            }
-        });
+        // A queue worker never terminates between jobs. JobExceptionOccurred also
+        // covers an attempt that will be retried, which fires no JobFailed.
+        $this->app->make('events')->listen(
+            [JobProcessed::class, JobExceptionOccurred::class, JobFailed::class],
+            fn () => $this->databaseAuditLogger()?->flushOutsideTransaction()
+        );
 
         if ($this->app->runningInConsole()) {
             $this->publishes([
@@ -72,6 +76,13 @@ class SecureFieldsServiceProvider extends ServiceProvider
                 RotateKeysCommand::class,
             ]);
         }
+    }
+
+    private function databaseAuditLogger(): ?DatabaseAuditLogger
+    {
+        $logger = $this->app->make(AuditLogger::class);
+
+        return $logger instanceof DatabaseAuditLogger ? $logger : null;
     }
 
     private function resolveEncryptionKey(): string

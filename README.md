@@ -367,16 +367,20 @@ These are the columns of the `secure_field_audit_logs` table. The `log` driver w
 
 ### Deduplication
 
-Within a single request, the same `(model, id, field)` combination is logged **at most once**, regardless of how many times the attribute is accessed. This prevents log flooding when iterating over collections.
+Within a single request or queue job, the same `(model, id, field)` combination is logged **at most once**, regardless of how many times the attribute is accessed. This prevents log flooding when iterating over collections.
 
 ### Database driver
 
 With `SECURE_FIELDS_AUDIT_DRIVER=database`, audit rows are **buffered in memory and written in batched INSERTs** of 50 rows, not one INSERT per access. A request that reads fewer than 1,000 encrypted values writes nothing until it terminates, which keeps the hot path free of synchronous database writes.
 
-The buffer is written when the application terminates, or as soon as it holds 1,000 rows, so a
-long-running command or queue job does not accumulate an unbounded batch. If a write fails, the
-failure and the number of rows lost are reported as an `error` on the configured audit channel:
-it is never swallowed. A process killed mid-request still loses its buffered rows, so treat the
+The buffer is written when the application terminates, after each queue job (processed, failed,
+or failed and released for a retry), and as soon as it holds 1,000 rows. A write that falls inside
+an open database transaction on the audit table's connection is postponed until a write happens
+outside one, at the latest when the application terminates, so an application transaction that
+rolls back does not take the audit rows with it. Within one request or job the deduplication keys
+are kept in memory, one per distinct `(model, id, field)` read. If a write fails, the failure and
+the number of rows lost are reported as an `error` on the configured audit channel: it is never
+swallowed. A process killed mid-request still loses its buffered rows, so treat the
 trail as an access record rather than a transactional one.
 
 The audit table must be published and migrated before enabling the database driver:
@@ -398,9 +402,9 @@ keeps whatever it already resolved, and a package that relied on the binding lif
 carry state from one request into the next.
 
 So this package resets its own per-request state instead of depending on the runner: the
-deduplication cache and the pending batch are cleared when the application terminates. Neither
-crosses a request boundary under Octane or under a bare worker loop, and the test suite exercises
-both by simulating consecutive requests with and without the scoped flush.
+deduplication cache and the pending batch are cleared when the application terminates and when a
+queue job ends. Neither crosses a request or job boundary under Octane, a queue worker or a bare
+worker loop, and the test suite exercises each by simulating consecutive requests and jobs.
 
 Nothing else on the logger is request-bound: the IP address and user agent are read at the moment
 an event is recorded, never cached on the instance.

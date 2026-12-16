@@ -25,9 +25,9 @@ class DatabaseAuditLogger implements AuditLogger
     private string $channel;
 
     /**
-     * Tracks (model:id:field) pairs already logged in this request.
-     * Cleared by flush(), which the service provider calls on termination, so
-     * the request boundary holds even where an instance outlives the request.
+     * (model:id:field) pairs already logged in this request or queue job. The
+     * service provider clears it on termination and after each queue job, so
+     * the boundary holds even where an instance outlives it.
      *
      * @var array<string, true>
      */
@@ -81,7 +81,7 @@ class DatabaseAuditLogger implements AuditLogger
                 'updated_at' => $now,
             ];
 
-            if (count($this->pending) >= self::MAX_PENDING_ROWS) {
+            if (count($this->pending) >= self::MAX_PENDING_ROWS && ! $this->insideTransaction()) {
                 $this->writePending();
             }
         } else {
@@ -131,6 +131,25 @@ class DatabaseAuditLogger implements AuditLogger
         $this->logged = [];
 
         $this->writePending();
+    }
+
+    /**
+     * Ends a queue job. A job run inline (sync driver) can end inside the
+     * caller's transaction, and a rollback would take the audit rows with it:
+     * they stay buffered until a write happens outside any transaction.
+     */
+    public function flushOutsideTransaction(): void
+    {
+        $this->logged = [];
+
+        if ($this->pending !== [] && ! $this->insideTransaction()) {
+            $this->writePending();
+        }
+    }
+
+    private function insideTransaction(): bool
+    {
+        return (new SecureFieldAuditLog)->getConnection()->transactionLevel() > 0;
     }
 
     private function writePending(): void

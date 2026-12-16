@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Psr\Log\LoggerInterface;
@@ -91,6 +95,65 @@ test('a failed insert loses only its own batch and reports how many rows', funct
     app()->terminate();
 
     expect(DB::table('secure_field_audit_logs')->count())->toBe(50);
+});
+
+test('audit rows survive a transaction that rolls back', function () {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+    try {
+        DB::transaction(function () {
+            recordDecryptions(1000);
+
+            throw new RuntimeException('the application rolls back');
+        });
+    } catch (RuntimeException) {
+    }
+
+    app()->terminate();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1000);
+});
+
+test('a queue job boundary writes the buffer and ends deduplication', function (string $event) {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+    $user = TestUser::create(['email' => 'job@example.com']);
+    $job = Mockery::mock(Job::class);
+    $end = fn () => event(match ($event) {
+        'processed' => new JobProcessed('database', $job),
+        'exception' => new JobExceptionOccurred('database', $job, new RuntimeException('attempt failed')),
+        'failed' => new JobFailed('database', $job, new RuntimeException('job failed')),
+    });
+
+    TestUser::find($user->id)->email;
+    $end();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1);
+
+    TestUser::find($user->id)->email;
+    $end();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(2);
+})->with(['processed', 'exception', 'failed']);
+
+test('a job that ends inside a transaction that rolls back keeps its audit rows', function () {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+    $user = TestUser::create(['email' => 'sync@example.com']);
+
+    try {
+        DB::transaction(function () use ($user) {
+            TestUser::find($user->id)->email;
+            event(new JobProcessed('sync', Mockery::mock(Job::class)));
+
+            throw new RuntimeException('the application rolls back');
+        });
+    } catch (RuntimeException) {
+    }
+
+    app()->terminate();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1);
 });
 
 test('a long-running process does not hold every audit row until it ends', function () {
