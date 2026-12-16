@@ -26,19 +26,23 @@ trait HasSecureFields
     }
 
     /**
-     * Set attribute override to capture plaintext before cast encryption.
+     * The blind index is written here rather than on the saving event, so that
+     * saveQuietly() and withoutEvents() keep it current and no plaintext copy
+     * outlives the assignment.
      */
     public function setAttribute($key, $value)
     {
-        if (in_array($key, $this->getSecureFields()) && $value !== null) {
-            if (is_array($value)) {
-                $this->secureFieldValues[$key] = json_encode($value);
-            } else {
-                $this->secureFieldValues[$key] = (string) $value;
-            }
+        $result = parent::setAttribute($key, $value);
+
+        if (in_array($key, $this->getSecureSearchableFields(), true)) {
+            $this->writeSearchIndex($key, match (true) {
+                $value === null => null,
+                is_array($value) => json_encode($value, JSON_THROW_ON_ERROR),
+                default => (string) $value,
+            });
         }
 
-        return parent::setAttribute($key, $value);
+        return $result;
     }
 
     public function masked(string $field, ?int $visibleEnd = null, ?string $maskChar = null): ?string

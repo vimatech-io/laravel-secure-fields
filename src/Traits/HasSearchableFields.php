@@ -14,9 +14,9 @@ use VimaTech\SecureFields\Contracts\HashEngine;
  *
  * protected array $secureSearchable = ['email', 'phone'];
  *
- * Note: this trait accesses $secureFieldValues which must be populated before
- * save. HasSecureFields does this automatically via setAttribute(). When using
- * this trait standalone you are responsible for populating $secureFieldValues.
+ * HasSecureFields indexes a searchable field when it is assigned. Used on its
+ * own, this trait indexes from $secureFieldValues, which you populate before
+ * saving, and only when the saving event fires.
  */
 trait HasSearchableFields
 {
@@ -69,15 +69,26 @@ trait HasSearchableFields
             return;
         }
 
-        $hashEngine = app(HashEngine::class);
-
         foreach ($dirtySearchable as $field) {
+            if (array_key_exists($field, $this->attributes) && $this->attributes[$field] === null) {
+                $this->writeSearchIndex($field, null);
+
+                continue;
+            }
+
             $plaintext = $this->getOriginalPlaintext($field);
 
             if ($plaintext !== null) {
-                $this->attributes[$this->getSearchIndexColumn($field)] = $hashEngine->hash($plaintext);
+                $this->writeSearchIndex($field, $plaintext);
             }
         }
+    }
+
+    protected function writeSearchIndex(string $field, ?string $plaintext): void
+    {
+        $this->attributes[$this->getSearchIndexColumn($field)] = $plaintext === null
+            ? null
+            : app(HashEngine::class)->hash($plaintext);
     }
 
     /**

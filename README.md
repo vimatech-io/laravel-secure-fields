@@ -205,7 +205,7 @@ The package stores a deterministic HMAC-SHA256 hash alongside the encrypted valu
 
 ### How it works
 
-1. On save: encrypts the value AND stores `HMAC-SHA256(plaintext)` in a `{field}_hash` column
+1. On assignment: the cast encrypts the value and `HMAC-SHA256(plaintext)` is written to a `{field}_hash` column, so `save()`, `saveQuietly()` and saves inside `withoutEvents()` all keep it current. Setting the field to `null` sets the hash to `null`.
 2. On search: hashes the search term and queries the hash column
 3. The hash is one-way: it cannot be reversed to obtain the plaintext
 
