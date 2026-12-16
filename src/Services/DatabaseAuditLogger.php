@@ -12,7 +12,8 @@ use VimaTech\SecureFields\Models\SecureFieldAuditLog;
 
 class DatabaseAuditLogger implements AuditLogger
 {
-    // Ten bindings per row: 50 rows stay under SQLite's 999 and SQL Server's 2100 placeholders.
+    // Ten bindings per row: 500 per INSERT stays under the lowest limit a supported
+    // database can have, 999 placeholders on SQLite builds older than 3.32.
     private const ROWS_PER_INSERT = 50;
 
     private const MAX_PENDING_ROWS = 1000;
@@ -32,12 +33,7 @@ class DatabaseAuditLogger implements AuditLogger
      */
     private array $logged = [];
 
-    /**
-     * Pending database audit rows, written when the request ends or when
-     * MAX_PENDING_ROWS is reached, whichever comes first.
-     *
-     * @var array<int, array<string, mixed>>
-     */
+    /** @var array<int, array<string, mixed>> */
     private array $pending = [];
 
     public function __construct()

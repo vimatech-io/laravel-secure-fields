@@ -58,13 +58,39 @@ function recordDecryptions(int $count): void
     }
 }
 
-test('a batch larger than one insert can bind is written in full', function () {
+test('no audit INSERT binds more placeholders than the smallest supported limit', function () {
     $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
 
-    recordDecryptions(3500);
+    $bindings = [];
+    DB::listen(function ($query) use (&$bindings) {
+        if (str_starts_with($query->sql, 'insert into "secure_field_audit_logs"')) {
+            $bindings[] = count($query->bindings);
+        }
+    });
+
+    recordDecryptions(1000);
     app()->terminate();
 
-    expect(DB::table('secure_field_audit_logs')->count())->toBe(3500);
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(1000)
+        ->and(max($bindings))->toBeLessThanOrEqual(999);
+});
+
+test('a failed insert loses only its own batch and reports how many rows', function () {
+    $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+    $this->artisan('migrate');
+
+    DB::statement("create trigger reject_one before insert on secure_field_audit_logs when new.model_id = '75' begin select raise(abort, 'rejected'); end");
+
+    $logger = Mockery::mock(LoggerInterface::class);
+    $logger->shouldReceive('error')
+        ->once()
+        ->withArgs(fn ($message) => str_contains((string) $message, '50 decryption events lost'));
+    Log::shouldReceive('channel')->with('audit-test')->andReturn($logger);
+
+    recordDecryptions(100);
+    app()->terminate();
+
+    expect(DB::table('secure_field_audit_logs')->count())->toBe(50);
 });
 
 test('a long-running process does not hold every audit row until it ends', function () {
