@@ -123,7 +123,13 @@ trait HasSecureFields
         $maskChar = $this->configuredMaskCharacter();
 
         foreach ($secureFields as $field) {
-            if (! isset($array[$field]) || ! is_string($array[$field])) {
+            if (! isset($array[$field])) {
+                continue;
+            }
+
+            if (! is_string($array[$field])) {
+                unset($array[$field]);
+
                 continue;
             }
 

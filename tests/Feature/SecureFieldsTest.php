@@ -173,6 +173,19 @@ test('toMaskedArray returns masked secure fields', function () {
     expect($masked['phone'])->toBe('*******7890');
 });
 
+test('toMaskedArray leaves out an encrypted JSON field instead of exposing it', function () {
+    $user = TestUser::create([
+        'email' => 'masked@example.com',
+        'metadata' => ['api_key' => 'sk_live_SECRET'],
+    ]);
+
+    $masked = TestUser::find($user->id)->toMaskedArray();
+
+    expect($masked)->not->toHaveKey('metadata')
+        ->and(json_encode($masked))->not->toContain('sk_live_SECRET')
+        ->and($masked['email'])->toContain('*');
+});
+
 test('updating encrypted field re-encrypts the value', function () {
     $user = TestUser::create(['email' => 'original@example.com']);
 

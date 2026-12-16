@@ -238,6 +238,9 @@ $user->masked('phone', -2);   // throws SecureFieldsException
 $user->toMaskedArray();       // ['id' => 1, 'phone' => '*******7890', ...]
 ```
 
+A `SecureJson` field has no string to mask, so `toMaskedArray()` leaves it out entirely, as
+`toArray()` does.
+
 Both arguments default to `masking.visible_end` and `masking.character` from the config
 file, so changing them there changes `masked()` and `toMaskedArray()` alike. Pass either
 argument to override the configured value for one call:
@@ -329,7 +332,7 @@ Encrypted fields are automatically hidden from `toArray()` and `toJson()` to pre
 ```php
 $user->toArray();        // email, phone, ssn are excluded
 $user->toSecureArray();  // same: always excludes all encrypted fields
-$user->toMaskedArray();  // includes masked versions of encrypted fields
+$user->toMaskedArray();  // masked encrypted strings, encrypted JSON left out
 ```
 
 ## Audit Logging
