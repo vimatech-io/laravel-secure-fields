@@ -293,7 +293,7 @@ The rotation command re-encrypts every field value with the new key, once `SECUR
 Writes during a rotation are safe. Each value is written back only if the row still holds the
 payload the command read, so a value the application saves while its chunk is in flight is kept
 as the application wrote it, never replaced by the old value re-encrypted. The command reports how
-many values it left that way; re-run it if any of them may have been written with the old key.
+many records it left that way; re-run it if any of them may have been written with the old key.
 
 ### Rotation workflow
 
@@ -390,9 +390,15 @@ Within a single request or queue job, the same `(model, id, field)` combination 
 
 With `SECURE_FIELDS_AUDIT_DRIVER=database`, audit rows are **buffered in memory and written in batched INSERTs** of 50 rows, not one INSERT per access. A request that reads fewer than 1,000 encrypted values writes nothing until it terminates, which keeps the hot path free of synchronous database writes.
 
-The buffer is written when the application terminates, after each queue job (processed, failed,
-or failed and released for a retry) run by a worker; a `sync` job belongs to the request that
-dispatched it, and as soon as it holds 1,000 rows. A write that falls inside
+The buffer is written:
+
+1. when the application terminates, at the end of each request;
+2. after each queue job run by a worker, whether it was processed, failed, or failed and was
+   released for a retry (a `sync` job belongs to the request that dispatched it, and does not
+   trigger a write);
+3. as soon as it holds 1,000 rows.
+
+A write that falls inside
 an open database transaction on the audit table's connection is postponed until a write happens
 outside one, at the latest when the application terminates, so an application transaction that
 rolls back does not take the audit rows with it. Within one request or job the deduplication keys

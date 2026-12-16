@@ -189,7 +189,7 @@ class RotateKeysCommand extends Command
         $this->info("Already using the current key: {$skipped}");
 
         if ($changed > 0) {
-            $this->warn("Changed by the application during the run, left as written: {$changed}. Re-run the command to rotate any of them still on the old key.");
+            $this->warn("Records changed by the application during the run, left as written: {$changed}. Re-run the command to rotate any of them still on the old key.");
         }
 
         if ($failed > 0) {

@@ -175,7 +175,7 @@ test('a value the application rewrites while its chunk is in flight is not overw
     });
 
     rotateTestUsers()
-        ->expectsOutputToContain('Changed by the application during the run, left as written: 1')
+        ->expectsOutputToContain('Records changed by the application during the run, left as written: 1')
         ->assertExitCode(0);
 
     expect(TestUser::find($user->id)->email)->toBe('after@example.com');
