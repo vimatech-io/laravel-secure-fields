@@ -35,32 +35,36 @@ trait HasSecureFields
      */
     public function setAttribute($key, $value)
     {
+        if (! in_array($key, $this->getSecureSearchableFields(), true)) {
+            return parent::setAttribute($key, $value);
+        }
+
+        $this->ensureEncrypted($key);
+
         $result = parent::setAttribute($key, $value);
 
-        if (in_array($key, $this->getSecureSearchableFields(), true)) {
-            $this->ensureSearchableFieldIsEncrypted($key);
-            $this->writeSearchIndex($key, match (true) {
-                $value === null => null,
-                is_array($value) => json_encode($value, JSON_THROW_ON_ERROR),
-                default => (string) $value,
-            });
-        }
+        $this->writeSearchIndex($key, match (true) {
+            $value === null => null,
+            is_array($value) => json_encode($value, JSON_THROW_ON_ERROR),
+            default => (string) $value,
+        });
 
         return $result;
     }
 
     public function scopeSecureWhere(Builder $query, string $field, string $value): Builder
     {
-        $this->ensureSearchableFieldIsEncrypted($field);
+        if (in_array($field, $this->getSecureSearchableFields(), true)) {
+            $this->ensureEncrypted($field);
+        }
 
         return $this->whereBlindIndexMatches($query, $field, $value);
     }
 
-    private function ensureSearchableFieldIsEncrypted(string $field): void
+    private function ensureEncrypted(string $searchableField): void
     {
-        if (in_array($field, $this->getSecureSearchableFields(), true)
-            && ! in_array($field, $this->getSecureFields(), true)) {
-            throw SecureFieldsException::searchableFieldNotEncrypted(static::class, $field);
+        if (! in_array($searchableField, $this->getSecureFields(), true)) {
+            throw SecureFieldsException::searchableFieldNotEncrypted(static::class, $searchableField);
         }
     }
 

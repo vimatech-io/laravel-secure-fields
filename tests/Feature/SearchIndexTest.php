@@ -98,3 +98,14 @@ test('a searchable field without a secure cast is refused on search', function (
     expect(fn () => UncastSearchableTestUser::secureWhere('phone', '+1234567890')->get())
         ->toThrow(SecureFieldsException::class, 'phone');
 });
+
+test('a refused searchable field leaves nothing in the model to save', function () {
+    $user = new UncastSearchableTestUser;
+
+    try {
+        $user->phone = '+1234567890';
+    } catch (SecureFieldsException) {
+    }
+
+    expect($user->getAttributes())->not->toHaveKey('phone');
+});
