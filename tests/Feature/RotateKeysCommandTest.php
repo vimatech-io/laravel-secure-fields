@@ -193,10 +193,6 @@ test('the announced total counts rows a global scope hides', function () {
 });
 
 test('a chunk that fails halfway on the model connection writes none of its rows', function () {
-    if (DB::connection()->getDriverName() !== 'sqlite') {
-        $this->markTestSkipped('Rejects one update with a SQLite trigger.');
-    }
-
     config()->set('database.connections.secondary', [
         'driver' => 'sqlite',
         'database' => ':memory:',

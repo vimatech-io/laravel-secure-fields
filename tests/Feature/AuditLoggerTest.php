@@ -68,7 +68,7 @@ test('no audit INSERT binds more placeholders than the smallest supported limit'
 
     $bindings = [];
     DB::listen(function ($query) use (&$bindings) {
-        if (str_starts_with($query->sql, 'insert into "secure_field_audit_logs"')) {
+        if (str_starts_with(strtolower($query->sql), 'insert') && str_contains($query->sql, 'secure_field_audit_logs')) {
             $bindings[] = count($query->bindings);
         }
     });
@@ -81,6 +81,10 @@ test('no audit INSERT binds more placeholders than the smallest supported limit'
 });
 
 test('a failed insert loses only its own batch and reports how many rows', function () {
+    if (DB::connection()->getDriverName() !== 'sqlite') {
+        $this->markTestSkipped('Rejects one row with a SQLite trigger; the batching under test does not depend on the engine.');
+    }
+
     $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
     $this->artisan('migrate');
 
