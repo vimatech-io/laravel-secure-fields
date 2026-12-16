@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\PendingCommand;
 use VimaTech\SecureFields\Contracts\Encryptor;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
+use VimaTech\SecureFields\Tests\Fixtures\SecondaryConnectionTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\SoftDeletingTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TenantScopedTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
@@ -111,4 +114,32 @@ test('rotation reaches rows a global scope hides', function () {
     rotateTestUsers(['model' => TenantScopedTestUser::class])->assertExitCode(0);
 
     expect(TenantScopedTestUser::withoutGlobalScopes()->find($user->id)->email)->toBe('other-tenant@example.com');
+});
+
+test('rotation writes through the model connection, not the default one', function () {
+    config()->set('database.connections.secondary', [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'prefix' => '',
+    ]);
+
+    Schema::connection('secondary')->create('test_users', function (Blueprint $table) {
+        $table->id();
+        $table->text('email')->nullable();
+        $table->string('email_hash', 64)->nullable();
+        $table->text('phone')->nullable();
+        $table->string('phone_hash', 64)->nullable();
+        $table->timestamps();
+    });
+
+    $user = SecondaryConnectionTestUser::create(['email' => 'secondary@example.com']);
+    $defaultRow = TestUser::create(['email' => 'default@example.com']);
+    $defaultBefore = DB::table('test_users')->where('id', $defaultRow->id)->value('email');
+
+    swapEncryptionKey($this->newKey);
+
+    rotateTestUsers(['model' => SecondaryConnectionTestUser::class])->assertExitCode(0);
+
+    expect(SecondaryConnectionTestUser::find($user->id)->email)->toBe('secondary@example.com')
+        ->and(DB::table('test_users')->where('id', $defaultRow->id)->value('email'))->toBe($defaultBefore);
 });

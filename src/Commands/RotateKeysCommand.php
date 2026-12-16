@@ -6,7 +6,6 @@ namespace VimaTech\SecureFields\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use VimaTech\SecureFields\Contracts\AuditLogger;
 use VimaTech\SecureFields\Contracts\Encryptor;
@@ -96,6 +95,7 @@ class RotateKeysCommand extends Command
         $progressBar->start();
 
         $encryptor = app(Encryptor::class);
+        $connection = $instance->getConnection();
         $table = $instance->getTable();
         $primaryKey = $instance->getKeyName();
         $rotated = 0;
@@ -105,7 +105,7 @@ class RotateKeysCommand extends Command
 
         $instance->newModelQuery()
             ->select(array_merge([$primaryKey], $fields))
-            ->chunkById($chunkSize, function ($records) use ($encryptor, $fields, $oldKey, $dryRun, $continueOnError, $progressBar, $table, $primaryKey, &$rotated, &$skipped, &$failed, &$aborted) {
+            ->chunkById($chunkSize, function ($records) use ($connection, $encryptor, $fields, $oldKey, $dryRun, $continueOnError, $progressBar, $table, $primaryKey, &$rotated, &$skipped, &$failed, &$aborted) {
                 $chunkUpdates = [];
                 $chunkSkipped = 0;
 
@@ -148,9 +148,9 @@ class RotateKeysCommand extends Command
                 }
 
                 if ($chunkUpdates !== [] && ! $dryRun) {
-                    DB::transaction(function () use ($chunkUpdates, $table, $primaryKey) {
+                    $connection->transaction(function () use ($connection, $chunkUpdates, $table, $primaryKey) {
                         foreach ($chunkUpdates as $key => $updates) {
-                            DB::table($table)->where($primaryKey, $key)->update($updates);
+                            $connection->table($table)->where($primaryKey, $key)->update($updates);
                         }
                     });
                 }
