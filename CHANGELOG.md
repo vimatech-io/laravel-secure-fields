@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README and `SECURITY.md` now state that the ciphertext is not bound to its row or column, so GCM's integrity covers an altered value but not one moved elsewhere under the same key. `SECURITY.md` also no longer says the keys are derived from `APP_KEY` whenever they are unset: since 2.0.0 that happens only with `derive_keys_from_app_key` enabled.
 - `composer.json` requires `laravel/framework` instead of separate `illuminate/*` components. The package uses helpers such as `config()`, `app()`, `encrypt()`, `config_path()` and `database_path()`, which only the framework ships. A Laravel application already has it, so nothing changes there; a project with only `illuminate/*` components could install the package and then fail at runtime, and is now refused at install.
 
+### Removed
+
+- Laravel 11 support. Laravel 11 stopped receiving security fixes on 12 March 2026, and advisories published for the framework on 9 December 2026 cover every 11.x release with no fix to come: Composer 2.11 refuses to install any of them unless advisory blocking is turned off. An application on Laravel 11 resolves to the last release that declared it.
+
 ### Fixed
 
 - `secure-fields:rotate` skipped every row hidden by a global scope: soft-deleted rows, and rows outside the current tenant on a tenant-scoped model. Those values stayed encrypted with the old key and became unreadable the day that key was retired, with the command reporting success. It now counts and rotates every row of the table. If you rotated a model with a global scope on an earlier version and still hold the old key, run the command again: values already readable with the current key are left untouched.

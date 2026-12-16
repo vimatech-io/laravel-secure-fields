@@ -72,7 +72,7 @@ They are complementary: this package is purpose-built for Eloquent model fields.
 ## Requirements
 
 - PHP 8.3+
-- Laravel 11, 12, or 13
+- Laravel 12 or 13
 - OpenSSL extension
 
 ## Installation
