@@ -143,3 +143,18 @@ test('rotation writes through the model connection, not the default one', functi
     expect(SecondaryConnectionTestUser::find($user->id)->email)->toBe('secondary@example.com')
         ->and(DB::table('test_users')->where('id', $defaultRow->id)->value('email'))->toBe($defaultBefore);
 });
+
+test('--continue-on-error carries on past a payload whose structure is malformed', function () {
+    $users = collect(range(1, 3))->map(fn ($i) => TestUser::create(['email' => "r{$i}@example.com"]));
+
+    DB::table('test_users')->where('id', $users[1]->id)->update([
+        'email' => base64_encode(json_encode(['iv' => ['x'], 'ciphertext' => 'a', 'tag' => 'b'])),
+    ]);
+
+    swapEncryptionKey($this->newKey);
+
+    rotateTestUsers(['--continue-on-error' => true])->assertExitCode(1);
+
+    expect(TestUser::find($users[0]->id)->email)->toBe('r1@example.com')
+        ->and(TestUser::find($users[2]->id)->email)->toBe('r3@example.com');
+});

@@ -115,3 +115,15 @@ test('rotates encryption key', function () {
     expect($decrypted)->toBe($originalPlaintext);
     expect($rotated)->not->toBe($encrypted);
 });
+
+test('a payload component that is not a string is refused as an invalid payload', function (string $component, mixed $value) {
+    $parts = json_decode(base64_decode($this->encryptor->encrypt('secret')), true);
+    $parts[$component] = $value;
+
+    expect(fn () => $this->encryptor->decrypt(base64_encode(json_encode($parts))))
+        ->toThrow(DecryptionException::class);
+})->with([
+    'iv as array' => ['iv', ['x']],
+    'ciphertext as object' => ['ciphertext', ['a' => 1]],
+    'tag as number' => ['tag', 16],
+]);
