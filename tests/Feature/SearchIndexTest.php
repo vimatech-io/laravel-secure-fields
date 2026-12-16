@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
+use VimaTech\SecureFields\Tests\Fixtures\PlaintextFillingTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\StandaloneSearchableTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
 use VimaTech\SecureFields\Tests\Fixtures\UncastSearchableTestUser;
@@ -108,4 +109,13 @@ test('a refused searchable field leaves nothing in the model to save', function 
     }
 
     expect($user->getAttributes())->not->toHaveKey('phone');
+});
+
+test('on a HasSecureFields model the saving event does not overwrite the index written on assignment', function () {
+    $user = new PlaintextFillingTestUser;
+    $user->rememberPlaintext('email', 'stale@example.com');
+    $user->email = 'current@example.com';
+    $user->save();
+
+    expect(TestUser::secureWhere('email', 'current@example.com')->value('id'))->toBe($user->id);
 });

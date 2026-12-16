@@ -52,6 +52,12 @@ trait HasSecureFields
         return $result;
     }
 
+    /**
+     * setAttribute() owns the index on this model: a second writer on saving
+     * could overwrite it from a stale $secureFieldValues.
+     */
+    protected function updateSearchIndexes(): void {}
+
     public function scopeSecureWhere(Builder $query, string $field, string $value): Builder
     {
         if (in_array($field, $this->getSecureSearchableFields(), true)) {

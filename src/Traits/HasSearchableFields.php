@@ -21,7 +21,8 @@ use VimaTech\SecureFields\Contracts\HashEngine;
 trait HasSearchableFields
 {
     /**
-     * Stores plaintext values captured before the encryption cast runs.
+     * Plaintext to index on the next save, filled by the application when this
+     * trait is used without HasSecureFields. HasSecureFields never fills it.
      *
      * @var array<string, string>
      */
