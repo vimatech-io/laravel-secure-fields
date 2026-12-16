@@ -7,6 +7,9 @@ namespace VimaTech\SecureFields\Tests\Fixtures;
 use Illuminate\Database\Eloquent\Model;
 use VimaTech\SecureFields\Traits\HasSearchableFields;
 
+/**
+ * @property string|null $email
+ */
 class StandaloneSearchableTestUser extends Model
 {
     use HasSearchableFields;
@@ -15,6 +18,7 @@ class StandaloneSearchableTestUser extends Model
 
     protected $guarded = [];
 
+    /** @var array<string> */
     protected array $secureSearchable = ['email'];
 
     public function assignEmail(?string $email): void

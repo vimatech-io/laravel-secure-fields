@@ -6,9 +6,11 @@ namespace VimaTech\SecureFields\Casts;
 
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
+use Stringable;
 use VimaTech\SecureFields\Contracts\AuditLogger;
 use VimaTech\SecureFields\Contracts\Encryptor;
 use VimaTech\SecureFields\Exceptions\DecryptionException;
+use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 
 /**
  * @implements CastsAttributes<string, string>
@@ -38,14 +40,18 @@ class SecureField implements CastsAttributes
             return null;
         }
 
-        return app(Encryptor::class)->encrypt(self::plaintext($value));
+        return app(Encryptor::class)->encrypt(self::plaintext($value, $model, $key));
     }
 
     /**
      * @internal The string this cast encrypts, which the blind index also hashes.
      */
-    public static function plaintext(mixed $value): string
+    public static function plaintext(mixed $value, Model $model, string $key): string
     {
+        if (! is_scalar($value) && ! $value instanceof Stringable) {
+            throw SecureFieldsException::stringFieldGivenNonString($model::class, $key, get_debug_type($value));
+        }
+
         return (string) $value;
     }
 }

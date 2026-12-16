@@ -49,20 +49,20 @@ class SecureJson implements CastsAttributes
             return null;
         }
 
-        $json = self::plaintext($value);
-
-        if (! is_array(json_decode($json, true))) {
-            throw SecureFieldsException::jsonFieldGivenScalar($model::class, $key, get_debug_type($value));
-        }
-
-        return app(Encryptor::class)->encrypt($json);
+        return app(Encryptor::class)->encrypt(self::plaintext($value, $model, $key));
     }
 
     /**
      * @internal The string this cast encrypts, which the blind index also hashes.
      */
-    public static function plaintext(mixed $value): string
+    public static function plaintext(mixed $value, Model $model, string $key): string
     {
-        return json_encode($value, JSON_THROW_ON_ERROR);
+        $json = json_encode($value, JSON_THROW_ON_ERROR);
+
+        if (! is_array(json_decode($json, true))) {
+            throw SecureFieldsException::jsonFieldGivenScalar($model::class, $key, get_debug_type($value));
+        }
+
+        return $json;
     }
 }

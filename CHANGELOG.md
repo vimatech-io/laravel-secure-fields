@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SecureField` cast any value to a string, so an array raised an `ErrorException` and an object without `__toString()` an `Error`, naming neither the model nor the field. It now accepts a scalar or a `Stringable` and refuses anything else with a `SecureFieldsException` naming both. `SecureJson` refuses a scalar at the same point, before a searchable field is hashed.
+- `masking.visible_end` must be an integer and `masking.character`, `audit.driver` and `audit.log_channel` strings. Each was cast silently, so a wrong type gave a plausible but wrong result; it now raises Laravel's `InvalidArgumentException` naming the key.
 - A `SecureField` or `SecureJson` field that also had a set mutator (`Attribute::make(set: ...)` or `set...Attribute()`) was stored in clear: Eloquent applies the mutator instead of the cast. Assigning such a field now throws a `SecureFieldsException` naming the model and the field, before anything is stored.
 - A model declaring both `HasSecureFields` and `HasSearchableFields` failed to load with a fatal trait collision on `scopeSecureWhere()` and `updateSearchIndexes()`, which earlier changes on this branch had redefined in `HasSecureFields`. Each method is now defined once, in `HasSearchableFields`, and the two traits can be declared together as in 2.0.1.
 - The blind index rebuilt the string to hash with its own rule rather than the cast's. On a searchable `SecureJson` field given an object without `__toString()` (a `stdClass`, a `JsonSerializable`), assignment failed with an `Error` although the cast could encrypt it. The index now hashes exactly the string the cast encrypts, so the two cannot drift; existing indexes are unchanged.

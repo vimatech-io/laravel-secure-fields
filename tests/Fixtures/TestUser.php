@@ -25,6 +25,7 @@ class TestUser extends Model
         'metadata' => SecureJson::class,
     ];
 
+    /** @var array<string> */
     protected array $secureSearchable = [
         'email',
         'phone',

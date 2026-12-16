@@ -39,8 +39,8 @@ class DatabaseAuditLogger implements AuditLogger
     public function __construct()
     {
         $this->enabled = (bool) config('secure-fields.audit.enabled', false);
-        $this->driver = (string) config('secure-fields.audit.driver', 'log');
-        $this->channel = (string) config('secure-fields.audit.log_channel', 'stack');
+        $this->driver = config()->string('secure-fields.audit.driver', 'log');
+        $this->channel = config()->string('secure-fields.audit.log_channel', 'stack');
     }
 
     public function __destruct()

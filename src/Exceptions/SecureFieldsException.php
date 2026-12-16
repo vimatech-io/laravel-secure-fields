@@ -61,4 +61,12 @@ class SecureFieldsException extends RuntimeException
             .'Transform the value before assigning it, or remove the mutator.'
         );
     }
+
+    public static function stringFieldGivenNonString(string $model, string $field, string $type): self
+    {
+        return new self(
+            "[{$model}::{$field}] is cast to SecureField, which stores a scalar or a Stringable, [{$type}] given. "
+            .'Convert the value to a string, or cast the field to SecureJson.'
+        );
+    }
 }

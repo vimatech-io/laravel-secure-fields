@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use VimaTech\SecureFields\Casts\SecureField;
 use VimaTech\SecureFields\Casts\SecureJson;
 use VimaTech\SecureFields\Contracts\Encryptor;
+use VimaTech\SecureFields\Exceptions\DecryptionException;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Support\SecureFieldResolver;
 
@@ -20,7 +21,7 @@ trait HasSecureFields
 
     public function initializeHasSecureFields(): void
     {
-        $this->hidden = array_merge($this->hidden, $this->getSecureFields());
+        $this->hidden = array_values(array_merge($this->hidden, $this->getSecureFields()));
 
         foreach ($this->getSecureSearchableFields() as $field) {
             $this->hidden[] = $this->getSearchIndexColumn($field);
@@ -49,7 +50,7 @@ trait HasSecureFields
         $cast = $this->getCasts()[$key];
 
         // Hashed before assigning, so a failure leaves neither the value nor the index changed.
-        $index = $this->searchIndexFor($value === null ? null : $cast::plaintext($value));
+        $index = $this->searchIndexFor($value === null ? null : $cast::plaintext($value, $this, $key));
 
         $result = parent::setAttribute($key, $value);
 
@@ -75,12 +76,12 @@ trait HasSecureFields
 
     private function configuredVisibleEnd(): int
     {
-        return (int) config('secure-fields.masking.visible_end', 4);
+        return config()->integer('secure-fields.masking.visible_end', 4);
     }
 
     private function configuredMaskCharacter(): string
     {
-        return (string) config('secure-fields.masking.character', '*');
+        return config()->string('secure-fields.masking.character', '*');
     }
 
     private function maskSecureValue(string $value, int $visibleEnd, string $maskChar): string
@@ -115,6 +116,10 @@ trait HasSecureFields
 
         if ($raw === null) {
             return null;
+        }
+
+        if (! is_string($raw)) {
+            throw DecryptionException::invalidPayload();
         }
 
         return app(Encryptor::class)->decrypt($raw);

@@ -305,3 +305,19 @@ test('a secure field with a legacy set mutator is refused instead of stored in c
     expect(fn () => $user->notes = 'private')->toThrow(SecureFieldsException::class, 'notes')
         ->and($user->getAttributes())->not->toHaveKey('notes');
 });
+
+test('a string field refuses a value that has no string form', function (mixed $value) {
+    $user = new TestUser;
+
+    expect(fn () => $user->ssn = $value)->toThrow(SecureFieldsException::class, 'ssn');
+})->with([
+    'array' => [['123']],
+    'object' => [new stdClass],
+]);
+
+test('a string field accepts a scalar or a Stringable', function () {
+    $user = TestUser::create(['ssn' => 12345, 'notes' => str('note')]);
+
+    expect(TestUser::find($user->id)->ssn)->toBe('12345')
+        ->and(TestUser::find($user->id)->notes)->toBe('note');
+});

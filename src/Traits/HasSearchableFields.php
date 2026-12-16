@@ -32,17 +32,20 @@ trait HasSearchableFields
 
     public static function bootHasSearchableFields(): void
     {
-        static::saving(function ($model) {
+        static::saving(function (self $model) {
             $model->updateSearchIndexes();
         });
 
-        static::saved(function ($model) {
+        static::saved(function (self $model) {
             $model->secureFieldValues = [];
         });
     }
 
     /**
      * Query by encrypted field using the hash index.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
      */
     public function scopeSecureWhere(Builder $query, string $field, string $value): Builder
     {
