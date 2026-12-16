@@ -96,7 +96,7 @@ php artisan migrate
 
 ## Generating Keys
 
-> **Important:** Both keys are required. With either one missing the package refuses to encrypt rather than falling back to a key derived from `APP_KEY`, because that fallback ties your stored values to `APP_KEY`: rotating it (a routine, documented Laravel operation) would leave every encrypted value unreadable, and a compromised `APP_KEY` would expose session/cookie encryption **and** all field-level ciphertext at once.
+> **Important:** `SECURE_FIELDS_KEY` is required to encrypt or decrypt anything, and `SECURE_FIELDS_HASH_KEY` as soon as a model declares searchable fields (it is needed when such a field is assigned or searched). With the key an operation needs missing, the package refuses rather than falling back to a key derived from `APP_KEY`, because that fallback ties your stored values to `APP_KEY`: rotating it (a routine, documented Laravel operation) would leave every encrypted value unreadable, and a compromised `APP_KEY` would expose session/cookie encryption **and** all field-level ciphertext at once.
 >
 > If you knowingly want the derivation, set `derive_keys_from_app_key` to `true`. It is never the default.
 
@@ -168,7 +168,7 @@ Schema::create('users', function (Blueprint $table) {
 });
 ```
 
-> **Important:** Use `TEXT` columns for encrypted fields: encrypted payloads are larger than plaintext. Add `nullable()` only when the field is genuinely optional in your domain. The cast handles `null` values correctly in both cases.
+> **Important:** Use `TEXT` columns for encrypted fields: encrypted payloads are larger than plaintext (about 1.8 times, plus a fixed overhead). On MySQL a `TEXT` column holds 65,535 bytes, which caps the plaintext at about 36 KB; use `MEDIUMTEXT` or `LONGTEXT` for larger values. Add `nullable()` only when the field is genuinely optional in your domain. The cast handles `null` values correctly in both cases.
 
 ### 3. Use it naturally
 
@@ -213,7 +213,7 @@ Override `getSearchIndexColumn()` on your model if your schema names those colum
 
 ### Search normalization
 
-Blind index hashes are **case-insensitive** and **whitespace-trimmed**. These three searches are equivalent and will find the same record:
+Before hashing, a value goes through `mb_strtolower(trim($value), 'UTF-8')`, on write and on search alike. These three searches are equivalent and will find the same record:
 
 ```php
 User::secureWhere('email', 'John@Example.COM')
@@ -221,7 +221,13 @@ User::secureWhere('email', '  john@example.com  ')
 User::secureWhere('email', 'john@example.com')
 ```
 
-This normalization is applied consistently on both write and search, so records are always findable regardless of input case.
+That is the whole rule, and it is narrower than it looks:
+
+- `trim()` removes spaces, tabs, line breaks, NUL and vertical tabs, but not a non-breaking space (U+00A0) or other Unicode spaces.
+- Lowercasing uses Unicode's default mapping, so `ÉLODIE` matches `élodie`. It is not locale-aware (Turkish `İ` does not become `i`) and is not full case folding (`STRASSE` does not match `straße`).
+- No Unicode normalisation is applied: `é` typed as one code point (NFC) and as `e` plus a combining accent (NFD) hash differently.
+
+Normalise values in your application before assigning them if your data can contain any of these.
 
 ## Field Masking
 
@@ -559,7 +565,7 @@ $user->toMaskedArray(); // ['id' => 1, 'email' => '************.com', ...]
 - Hash indexes enable **exact-match only**: no partial search, no LIKE queries
 - The hash is **deterministic** but **one-way**: cannot be reversed to plaintext
 - `SecureFields::verifyHash()` compares in constant time; `secureWhere()` is an ordinary SQL equality on the hash column
-- Search values are **normalized** (lowercased, trimmed) before hashing: ensure data is stored with the same normalization
+- Search values are lowercased and trimmed before hashing, without Unicode normalisation (see *Search normalization*)
 
 ### Best Practices
 
