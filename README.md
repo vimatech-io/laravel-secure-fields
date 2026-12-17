@@ -168,4 +168,4 @@ MIT. See the [license file](https://github.com/vimatech-io/laravel-secure-fields
 ## Credits
 
 Built and maintained by [Vimatech](https://vimatech.io).
-Created by [Adel Zemzemi](https://adelzemzemi.com/?utm_source=github&utm_medium=package&utm_campaign=laravel-secure-fields), Senior Laravel Consultant for SaaS.
+Created by [Adel Zemzemi](https://adelzemzemi.com/?utm_source=github&utm_medium=package&utm_campaign=laravel-secure-fields), senior software and AI engineer, Laravel specialist.
