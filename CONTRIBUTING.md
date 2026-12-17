@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for considering contributing to Laravel Secure Fields!
+Thanks for helping improve Laravel Secure Fields.
 
 ## Development Setup
 
@@ -30,11 +30,11 @@ composer analyse
 
 ## Pull Requests
 
-- Fork the repo, create a feature branch
-- Add tests for new features
-- Ensure all tests pass and PHPStan is clean
-- Submit a PR against `main`
+- Fork the repo and create a feature branch.
+- Add tests for new features.
+- Make sure tests pass and PHPStan is clean.
+- Open a PR against `main`.
 
 ## Security Vulnerabilities
 
-Please report security issues to hello@adelzemzemi.com directly.
+Email security issues to hello@adelzemzemi.com. Do not open a public issue.

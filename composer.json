@@ -1,6 +1,6 @@
 {
     "name": "vimatech/laravel-secure-fields",
-    "description": "Encrypted Eloquent fields for Laravel: AES-256-GCM, searchable blind indexes, resumable key rotation, automatic masking and audit logging.",
+    "description": "Encrypted Eloquent fields for Laravel: AES-256-GCM, exact-match search, resumable key rotation, masking and audit logging.",
     "keywords": [
         "laravel",
         "encryption",
