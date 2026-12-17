@@ -68,13 +68,16 @@ class AesGcmEncryptor implements Encryptor
 
         $data = json_decode($decoded, true);
 
-        if (! is_array($data) || ! isset($data['iv'], $data['ciphertext'], $data['tag'])) {
+        if (! is_array($data)
+            || ! is_string($data['iv'] ?? null)
+            || ! is_string($data['ciphertext'] ?? null)
+            || ! is_string($data['tag'] ?? null)) {
             throw DecryptionException::invalidPayload();
         }
 
-        $iv = base64_decode((string) $data['iv'], true);
-        $ciphertext = base64_decode((string) $data['ciphertext'], true);
-        $tag = base64_decode((string) $data['tag'], true);
+        $iv = base64_decode($data['iv'], true);
+        $ciphertext = base64_decode($data['ciphertext'], true);
+        $tag = base64_decode($data['tag'], true);
 
         if ($iv === false || $ciphertext === false || $tag === false) {
             throw DecryptionException::invalidPayload();

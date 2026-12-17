@@ -19,7 +19,9 @@ return new class extends Migration
             $table->text('ssn')->nullable();
             $table->text('notes')->nullable();
             $table->text('metadata')->nullable();
+            $table->string('metadata_hash', 64)->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
     }
 

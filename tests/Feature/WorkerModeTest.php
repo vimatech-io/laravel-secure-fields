@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Container\Container;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Facade;
 use VimaTech\SecureFields\Contracts\AuditLogger;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
 
@@ -82,4 +84,27 @@ test('the termination hook is registered once, not once per request', function (
     }
 
     expect(countTerminatingCallbacks())->toBe($afterFirstRequest);
+});
+
+test('terminating a request sandbox flushes the logger that request used', function () {
+    $base = app();
+    $base->make(AuditLogger::class);
+
+    $sandbox = clone $base;
+    $sandbox->instance('app', $sandbox);
+    Container::setInstance($sandbox);
+    Facade::setFacadeApplication($sandbox);
+    Facade::clearResolvedInstances();
+    $sandbox->forgetScopedInstances();
+
+    try {
+        TestUser::find($this->user->id)->email;
+        $sandbox->terminate();
+
+        expect(DB::table('secure_field_audit_logs')->count())->toBe(1);
+    } finally {
+        Container::setInstance($base);
+        Facade::setFacadeApplication($base);
+        Facade::clearResolvedInstances();
+    }
 });

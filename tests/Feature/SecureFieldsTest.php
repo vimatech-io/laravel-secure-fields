@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Services\SecureFieldsManager;
+use VimaTech\SecureFields\Tests\Fixtures\MutatedSecureFieldTestUser;
 use VimaTech\SecureFields\Tests\Fixtures\TestUser;
 
 beforeEach(function () {
@@ -173,6 +174,19 @@ test('toMaskedArray returns masked secure fields', function () {
     expect($masked['phone'])->toBe('*******7890');
 });
 
+test('toMaskedArray leaves out an encrypted JSON field instead of exposing it', function () {
+    $user = TestUser::create([
+        'email' => 'masked@example.com',
+        'metadata' => ['api_key' => 'sk_live_SECRET'],
+    ]);
+
+    $masked = TestUser::find($user->id)->toMaskedArray();
+
+    expect($masked)->not->toHaveKey('metadata')
+        ->and(json_encode($masked))->not->toContain('sk_live_SECRET')
+        ->and($masked['email'])->toContain('*');
+});
+
 test('updating encrypted field re-encrypts the value', function () {
     $user = TestUser::create(['email' => 'original@example.com']);
 
@@ -252,4 +266,58 @@ test('masked honours the configured mask character', function () {
     $user = TestUser::create(['phone' => '+1234567890']);
 
     expect(TestUser::find($user->id)->masked('phone'))->toBe('#######7890');
+});
+
+test('a JSON field refuses a scalar on write instead of storing what it cannot read back', function () {
+    $user = new TestUser;
+
+    expect(fn () => $user->metadata = 'hello')
+        ->toThrow(SecureFieldsException::class, 'metadata');
+});
+
+test('a JSON field accepts an object that serializes to a JSON object', function () {
+    $user = TestUser::create(['metadata' => collect(['plan' => 'premium'])]);
+
+    expect(TestUser::find($user->id)->metadata)->toBe(['plan' => 'premium']);
+});
+
+test('a scalar stored in a JSON field by an earlier release fails with a message, not a TypeError', function () {
+    $user = TestUser::create(['email' => 'legacy@example.com']);
+
+    DB::table('test_users')->where('id', $user->id)->update([
+        'metadata' => app(SecureFieldsManager::class)->encrypt('"hello"'),
+    ]);
+
+    expect(fn () => TestUser::find($user->id)->metadata)
+        ->toThrow(SecureFieldsException::class, 'metadata');
+});
+
+test('a secure field with an Attribute set mutator is refused instead of stored in clear', function () {
+    $user = new MutatedSecureFieldTestUser;
+
+    expect(fn () => $user->ssn = '123-45-6789')->toThrow(SecureFieldsException::class, 'ssn')
+        ->and($user->getAttributes())->not->toHaveKey('ssn');
+});
+
+test('a secure field with a legacy set mutator is refused instead of stored in clear', function () {
+    $user = new MutatedSecureFieldTestUser;
+
+    expect(fn () => $user->notes = 'private')->toThrow(SecureFieldsException::class, 'notes')
+        ->and($user->getAttributes())->not->toHaveKey('notes');
+});
+
+test('a string field refuses a value that has no string form', function (mixed $value) {
+    $user = new TestUser;
+
+    expect(fn () => $user->ssn = $value)->toThrow(SecureFieldsException::class, 'ssn');
+})->with([
+    'array' => [['123']],
+    'object' => [new stdClass],
+]);
+
+test('a string field accepts a scalar or a Stringable', function () {
+    $user = TestUser::create(['ssn' => 12345, 'notes' => str('note')]);
+
+    expect(TestUser::find($user->id)->ssn)->toBe('12345')
+        ->and(TestUser::find($user->id)->notes)->toBe('note');
 });

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace VimaTech\SecureFields\Traits;
 
 use Illuminate\Database\Eloquent\Model;
+use VimaTech\SecureFields\Casts\SecureField;
+use VimaTech\SecureFields\Casts\SecureJson;
 use VimaTech\SecureFields\Contracts\Encryptor;
+use VimaTech\SecureFields\Exceptions\DecryptionException;
 use VimaTech\SecureFields\Exceptions\SecureFieldsException;
 use VimaTech\SecureFields\Support\SecureFieldResolver;
 
@@ -18,7 +21,7 @@ trait HasSecureFields
 
     public function initializeHasSecureFields(): void
     {
-        $this->hidden = array_merge($this->hidden, $this->getSecureFields());
+        $this->hidden = array_values(array_merge($this->hidden, $this->getSecureFields()));
 
         foreach ($this->getSecureSearchableFields() as $field) {
             $this->hidden[] = $this->getSearchIndexColumn($field);
@@ -26,19 +29,34 @@ trait HasSecureFields
     }
 
     /**
-     * Set attribute override to capture plaintext before cast encryption.
+     * The blind index is written here rather than on the saving event, so that
+     * saveQuietly() and withoutEvents() keep it current and no plaintext copy
+     * outlives the assignment.
      */
     public function setAttribute($key, $value)
     {
-        if (in_array($key, $this->getSecureFields()) && $value !== null) {
-            if (is_array($value)) {
-                $this->secureFieldValues[$key] = json_encode($value);
-            } else {
-                $this->secureFieldValues[$key] = (string) $value;
-            }
+        if (in_array($key, $this->getSecureFields(), true)
+            && ($this->hasSetMutator($key) || $this->hasAttributeSetMutator($key))) {
+            throw SecureFieldsException::secureFieldHasSetMutator(static::class, $key);
         }
 
-        return parent::setAttribute($key, $value);
+        if (! in_array($key, $this->getSecureSearchableFields(), true)) {
+            return parent::setAttribute($key, $value);
+        }
+
+        $this->ensureSearchableFieldIsEncrypted($key);
+
+        /** @var class-string<SecureField|SecureJson> $cast */
+        $cast = $this->getCasts()[$key];
+
+        // Hashed before assigning, so a failure leaves neither the value nor the index changed.
+        $index = $this->searchIndexFor($value === null ? null : $cast::plaintext($value, $this, $key));
+
+        $result = parent::setAttribute($key, $value);
+
+        $this->attributes[$this->getSearchIndexColumn($key)] = $index;
+
+        return $result;
     }
 
     public function masked(string $field, ?int $visibleEnd = null, ?string $maskChar = null): ?string
@@ -58,12 +76,12 @@ trait HasSecureFields
 
     private function configuredVisibleEnd(): int
     {
-        return (int) config('secure-fields.masking.visible_end', 4);
+        return config()->integer('secure-fields.masking.visible_end', 4);
     }
 
     private function configuredMaskCharacter(): string
     {
-        return (string) config('secure-fields.masking.character', '*');
+        return config()->string('secure-fields.masking.character', '*');
     }
 
     private function maskSecureValue(string $value, int $visibleEnd, string $maskChar): string
@@ -100,6 +118,10 @@ trait HasSecureFields
             return null;
         }
 
+        if (! is_string($raw)) {
+            throw DecryptionException::invalidPayload();
+        }
+
         return app(Encryptor::class)->decrypt($raw);
     }
 
@@ -123,7 +145,13 @@ trait HasSecureFields
         $maskChar = $this->configuredMaskCharacter();
 
         foreach ($secureFields as $field) {
-            if (! isset($array[$field]) || ! is_string($array[$field])) {
+            if (! isset($array[$field])) {
+                continue;
+            }
+
+            if (! is_string($array[$field])) {
+                unset($array[$field]);
+
                 continue;
             }
 

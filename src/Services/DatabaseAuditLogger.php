@@ -12,6 +12,12 @@ use VimaTech\SecureFields\Models\SecureFieldAuditLog;
 
 class DatabaseAuditLogger implements AuditLogger
 {
+    // Ten bindings per row: 500 per INSERT stays under the lowest limit a supported
+    // database can have, 999 placeholders on SQLite builds older than 3.32.
+    private const ROWS_PER_INSERT = 50;
+
+    private const MAX_PENDING_ROWS = 1000;
+
     private bool $enabled;
 
     private string $driver;
@@ -19,26 +25,22 @@ class DatabaseAuditLogger implements AuditLogger
     private string $channel;
 
     /**
-     * Tracks (model:id:field) pairs already logged in this request.
-     * Cleared by flush(), which the service provider calls on termination, so
-     * the request boundary holds even where an instance outlives the request.
+     * (model:id:field) pairs already logged in this request or queue job. The
+     * service provider clears it on termination and after each queue job, so
+     * the boundary holds even where an instance outlives it.
      *
      * @var array<string, true>
      */
     private array $logged = [];
 
-    /**
-     * Pending database audit rows, written in one insert when the request ends.
-     *
-     * @var array<int, array<string, mixed>>
-     */
+    /** @var array<int, array<string, mixed>> */
     private array $pending = [];
 
     public function __construct()
     {
         $this->enabled = (bool) config('secure-fields.audit.enabled', false);
-        $this->driver = (string) config('secure-fields.audit.driver', 'log');
-        $this->channel = (string) config('secure-fields.audit.log_channel', 'stack');
+        $this->driver = config()->string('secure-fields.audit.driver', 'log');
+        $this->channel = config()->string('secure-fields.audit.log_channel', 'stack');
     }
 
     public function __destruct()
@@ -78,6 +80,10 @@ class DatabaseAuditLogger implements AuditLogger
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
+
+            if (count($this->pending) >= self::MAX_PENDING_ROWS && ! $this->insideTransaction()) {
+                $this->writePending();
+            }
         } else {
             Log::channel($this->channel)->info('Secure field accessed', [
                 'model' => get_class($model),
@@ -122,19 +128,49 @@ class DatabaseAuditLogger implements AuditLogger
      */
     public function flush(): void
     {
-        $rows = $this->pending;
-
-        $this->pending = [];
         $this->logged = [];
 
-        if ($rows === []) {
-            return;
+        $this->writePending();
+    }
+
+    /**
+     * Ends a queue job. A job run inline (sync driver) can end inside the
+     * caller's transaction, and a rollback would take the audit rows with it:
+     * they stay buffered until a write happens outside any transaction.
+     */
+    public function flushOutsideTransaction(): void
+    {
+        $this->logged = [];
+
+        if ($this->pending !== [] && ! $this->insideTransaction()) {
+            $this->writePending();
+        }
+    }
+
+    private function insideTransaction(): bool
+    {
+        return (new SecureFieldAuditLog)->getConnection()->transactionLevel() > 0;
+    }
+
+    private function writePending(): void
+    {
+        $rows = $this->pending;
+        $this->pending = [];
+
+        $lost = 0;
+        $failure = null;
+
+        foreach (array_chunk($rows, self::ROWS_PER_INSERT) as $chunk) {
+            try {
+                SecureFieldAuditLog::insert($chunk);
+            } catch (\Throwable $e) {
+                $lost += count($chunk);
+                $failure = $e;
+            }
         }
 
-        try {
-            SecureFieldAuditLog::insert($rows);
-        } catch (\Throwable $e) {
-            $this->reportFlushFailure($e, count($rows));
+        if ($failure !== null) {
+            $this->reportFlushFailure($failure, $lost);
         }
     }
 

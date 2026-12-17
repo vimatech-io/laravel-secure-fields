@@ -6,6 +6,8 @@ namespace VimaTech\SecureFields\Traits;
 
 use Illuminate\Database\Eloquent\Builder;
 use VimaTech\SecureFields\Contracts\HashEngine;
+use VimaTech\SecureFields\Exceptions\SecureFieldsException;
+use VimaTech\SecureFields\Support\SecureFieldResolver;
 
 /**
  * Adds searchable encrypted field support to Eloquent models.
@@ -14,14 +16,15 @@ use VimaTech\SecureFields\Contracts\HashEngine;
  *
  * protected array $secureSearchable = ['email', 'phone'];
  *
- * Note: this trait accesses $secureFieldValues which must be populated before
- * save. HasSecureFields does this automatically via setAttribute(). When using
- * this trait standalone you are responsible for populating $secureFieldValues.
+ * HasSecureFields indexes a searchable field when it is assigned. Used on its
+ * own, this trait indexes from $secureFieldValues, which you populate before
+ * saving, and only when the saving event fires.
  */
 trait HasSearchableFields
 {
     /**
-     * Stores plaintext values captured before the encryption cast runs.
+     * Plaintext to index on the next save, filled by the application when this
+     * trait is used without HasSecureFields. HasSecureFields never fills it.
      *
      * @var array<string, string>
      */
@@ -29,20 +32,27 @@ trait HasSearchableFields
 
     public static function bootHasSearchableFields(): void
     {
-        static::saving(function ($model) {
+        static::saving(function (self $model) {
             $model->updateSearchIndexes();
         });
 
-        static::saved(function ($model) {
+        static::saved(function (self $model) {
             $model->secureFieldValues = [];
         });
     }
 
     /**
      * Query by encrypted field using the hash index.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
      */
     public function scopeSecureWhere(Builder $query, string $field, string $value): Builder
     {
+        if ($this->indexedOnAssignment() && in_array($field, $this->getSecureSearchableFields(), true)) {
+            $this->ensureSearchableFieldIsEncrypted($field);
+        }
+
         $hashEngine = app(HashEngine::class);
         $column = $this->getSearchIndexColumn($field);
 
@@ -54,6 +64,10 @@ trait HasSearchableFields
      */
     protected function updateSearchIndexes(): void
     {
+        if ($this->indexedOnAssignment()) {
+            return;
+        }
+
         $searchableFields = $this->getSecureSearchableFields();
 
         if (empty($searchableFields)) {
@@ -69,14 +83,44 @@ trait HasSearchableFields
             return;
         }
 
-        $hashEngine = app(HashEngine::class);
-
         foreach ($dirtySearchable as $field) {
+            if (array_key_exists($field, $this->attributes) && $this->attributes[$field] === null) {
+                $this->writeSearchIndex($field, null);
+
+                continue;
+            }
+
             $plaintext = $this->getOriginalPlaintext($field);
 
             if ($plaintext !== null) {
-                $this->attributes[$this->getSearchIndexColumn($field)] = $hashEngine->hash($plaintext);
+                $this->writeSearchIndex($field, $plaintext);
             }
+        }
+    }
+
+    protected function writeSearchIndex(string $field, ?string $plaintext): void
+    {
+        $this->attributes[$this->getSearchIndexColumn($field)] = $this->searchIndexFor($plaintext);
+    }
+
+    protected function searchIndexFor(?string $plaintext): ?string
+    {
+        return $plaintext === null ? null : app(HashEngine::class)->hash($plaintext);
+    }
+
+    /**
+     * HasSecureFields writes the index in setAttribute(). A second writer on
+     * saving could overwrite it from a stale $secureFieldValues.
+     */
+    private function indexedOnAssignment(): bool
+    {
+        return in_array(HasSecureFields::class, class_uses_recursive($this), true);
+    }
+
+    private function ensureSearchableFieldIsEncrypted(string $field): void
+    {
+        if (! in_array($field, SecureFieldResolver::resolve($this), true)) {
+            throw SecureFieldsException::searchableFieldNotEncrypted(static::class, $field);
         }
     }
 

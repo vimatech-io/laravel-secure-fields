@@ -1,0 +1,19 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Property VimaTech\\SecureFields\\Tests\\Fixtures\\BothTraitsTestUser\:\:\$secureSearchable \(array\<string\>\) on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.property
+			count: 1
+			path: tests/Fixtures/BothTraitsTestUser.php
+
+		-
+			message: '#^Property VimaTech\\SecureFields\\Tests\\Fixtures\\StandaloneSearchableTestUser\:\:\$secureSearchable \(array\<string\>\) on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.property
+			count: 1
+			path: tests/Fixtures/StandaloneSearchableTestUser.php
+
+		-
+			message: '#^Property VimaTech\\SecureFields\\Tests\\Fixtures\\TestUser\:\:\$secureSearchable \(array\<string\>\) on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.property
+			count: 1
+			path: tests/Fixtures/TestUser.php
